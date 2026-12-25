@@ -702,6 +702,23 @@ The user wants Pinakin on Windows and macOS too, Windows first. Nobody here has 
 - The desktop app, which stays Linux-only while its UI is reworked.
 - O25: checking who serves the pipe.
 
+## Showcase video (asked for on 2026-12-25)
+
+### D114. A showcase video in the README
+The README opens with a 30-second tour of Pinakin. The user chose the length and the look, and asked for only the finished video in the repository, not its source.
+
+**Two files, in `media/`:**
+- `pinakin-showcase.gif` (800 px wide, 12 frames a second, 8.9 MB) plays in the README, silently. Clicking it opens the MP4.
+- `pinakin-showcase.mp4` (1080p, H.264, 6 MB) is the full version, with sound.
+
+**Why a GIF.** GitHub's Markdown renderer removes a `<video>` tag that points at a file in the repository (checked with its `/markdown` API on 2026-12-25). Repository images do show.
+
+**What it shows.** Everything on screen is drawn, not recorded. The commands, their output, the approval prompt, the error code and the shape of the audit lines were checked against the code. The desktop app's window isn't shown, because its UI is being reworked.
+
+**How it was made.** With Remotion 4.0.551, which is free for individuals and companies of up to three people. Every sound was synthesised with SoX, so there is no third-party audio. The source is on the maintainer's machine only, so changing the video needs that copy.
+
+**Releases don't carry it.** `.gitattributes` marks `media/` as `export-ignore`. Without that, `git archive` would add 15 MB to every source tarball.
+
 ## Open issues
 
 - **O1. Hyprland is unchecked (R11).** `pinakin shot` has been checked on niri only. The user will check Hyprland after setting up dual boot, around 2026-12-18 to 2026-12-19. Each milestone also needs COSMIC.
