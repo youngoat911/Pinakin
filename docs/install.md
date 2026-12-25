@@ -112,10 +112,11 @@ install -Dm755 target/release/pinakin target/release/pinakin-app -t ~/.local/bin
 
 ## macOS (preview)
 
-The CLI, daemon and MCP server build and run on macOS, but screen capture is
-not supported yet: `pinakin shot` returns `unsupported_platform`. Tested on
-macOS 27.3.1 (Apple silicon, `arm64`) with Xcode Command Line Tools and
-Rust 1.101.0 (`aarch64-apple-darwin`).
+The CLI and daemon build and run on macOS. The MCP server builds too, but
+hasn't been tried on a real Mac yet. Screen capture is not supported yet:
+`pinakin shot` returns `unsupported_platform`. Tested on macOS 27.3.1 (Apple
+silicon, `arm64`) with Xcode Command Line Tools and Rust 1.101.0
+(`aarch64-apple-darwin`).
 
 1. Install the Xcode Command Line Tools (`xcode-select --install`) and Rust
    from [rustup](https://rustup.rs).
@@ -138,11 +139,10 @@ Rust 1.101.0 (`aarch64-apple-darwin`).
    ```
 
 4. Runtime files live under `~/Library/Caches/pinakin/run` (`drwx------`),
-   with the socket at `daemon.sock` (`srw-------`). Stop the daemon with:
-
-   ```sh
-   kill "$(cat ~/Library/Caches/pinakin/run/daemon.lock)"
-   ```
+   with the socket at `daemon.sock` (`srw-------`). To stop the daemon, run
+   `target/debug/pinakin status` and pass the pid it prints to `kill`, for
+   example `kill 12345`. If it says `daemon: not running`, there is nothing to
+   stop.
 
 ## The daemon
 
