@@ -735,7 +735,7 @@ The user asked for six changes to the window: one card for screenshots and recor
 ### D116. The overlay is made ahead, and the window stays away
 **What was wrong.** Rapid pictures of the screen while selecting (nested niri, a stand-in portal, three selections) showed a blank white window fading in first. The frozen picture replaced it 0.6 to 0.8 s after the key press. It looked like another window opening.
 
-**Now** the overlay's window is made hidden, 2 s after the app starts, and is kept between selections. It loads the frozen frame while hidden and is shown only once the picture can be drawn. In the same test, the picture was fully on screen after about 0.35 to 0.4 s. Its background is black, because the first selection still flashed white.
+**Now** the overlay's window is made hidden, 2 s after the app starts, and is kept between selections. It loads the frozen frame while hidden and is shown only once the picture can be drawn. In the same test, the picture was fully on screen after about 0.35 to 0.4 s. The first selection after a start is different: its window is on screen about 0.1 s before the page has drawn. That flashed white, so the window's background is now black. Making it transparent didn't help, because niri paints black behind a full-screen window.
 
 **The cost** is a second web process: about 97 MB in the same test.
 
