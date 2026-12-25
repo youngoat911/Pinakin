@@ -26,10 +26,14 @@ pinakin-app --select-record  # drag out an area and record it
 ```
 
 The window has four pages:
-- **Home:** take a screenshot, select an area or record, switch private mode, and see what is being captured and for whom.
-- **Gallery:** your captures with thumbnails. Filter them by kind and by source (you or an agent), and open, copy, show in the folder or delete them.
+- **Home:** one card for screenshots and recordings: pick an area to drag out, one display or all of them. Switch private mode here too.
+- **Gallery:** your captures with thumbnails. Filter them by kind and by source (you or an agent), and copy, show in the folder or delete them. Click one to see it in the window: arrow keys step through the others, recordings play there, and Esc closes it. "Open in another app" uses your desktop's default app.
 - **Agent activity:** the audit log, live.
 - **Settings:** the config file's settings. It also connects Claude Code or Codex in one click, lists the agents you approved (so you can revoke one), and shows the keybinds to paste for your compositor.
+
+The ☰ button folds the sidebar to its icons. A banner above the page appears when the daemon is stopped, private mode is on, or something is being recorded.
+
+The window hides for a screenshot, so it isn't in the picture, and comes back after it. While an area is being recorded it stays in the tray, and comes back when the recording stops. If the window wasn't open, a notification says what was saved, and clicking it opens the capture.
 
 The tray icon is grey when idle, red while recording, and violet in private mode. Its menu has the quick actions and Quit. Closing the window keeps the app in the tray. Quitting the app never stops the daemon or a recording. The theme follows your system's dark or light setting.
 

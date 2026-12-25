@@ -89,6 +89,22 @@ pub async fn show_in_folder(path: &Path) -> Result<()> {
     }
 }
 
+/// Lets `window`'s page play recordings from their files (D117). WebKit only
+/// gives files to pages of a "local" scheme, and Tauri's isn't one. Call it
+/// before the page loads. What the page may load stays limited by the
+/// content security policy: files as media, and nothing else.
+pub fn allow_file_media(window: &tauri::WebviewWindow) {
+    use webkit2gtk::{SecurityManagerExt, WebContextExt, WebViewExt};
+    let done = window.with_webview(|w| {
+        if let Some(security) = w.inner().context().and_then(|c| c.security_manager()) {
+            security.register_uri_scheme_as_local("tauri");
+        }
+    });
+    if let Err(e) = done {
+        tracing::warn!(error = %e, "recordings won't play in the window");
+    }
+}
+
 /// Runs `f` on the GTK main thread and returns its result.
 async fn on_main<T: Send + 'static>(
     app: &AppHandle,
@@ -130,12 +146,29 @@ pub async fn copy_image(app: &AppHandle, path: &Path) -> Result<()> {
 /// in a toast when the window is on screen, otherwise in a desktop
 /// notification. A failed notification is only logged.
 pub async fn announce(app: &AppHandle, title: &str, detail: &str) {
+    if let Err(e) = tell(app, title, detail, None).await {
+        tracing::warn!(error = %e, "couldn't show a notification");
+    }
+}
+
+/// Like [`announce`], for a saved capture: the toast or the notification
+/// opens it in the window.
+pub async fn announce_saved(app: &AppHandle, title: &str, detail: &str, path: &Path) {
+    if let Err(e) = tell(app, title, detail, Some(path)).await {
+        tracing::warn!(error = %e, "couldn't show a notification");
+    }
+}
+
+/// How long a click on a notification still opens the capture.
+const CLICKABLE: std::time::Duration = std::time::Duration::from_secs(300);
+
+async fn tell(app: &AppHandle, title: &str, detail: &str, path: Option<&Path>) -> zbus::Result<()> {
     use pinakin_app::hiding::Window;
     if main_window(app).is_some_and(|w| w.is_shown()) {
-        let _ = app.emit("announce", serde_json::json!({ "title": title, "detail": detail }));
-        return;
+        let _ = app.emit("announce", serde_json::json!({ "title": title, "detail": detail, "path": path }));
+        return Ok(());
     }
-    let sent = async {
+    {
         let conn = zbus::Connection::session().await?;
         let proxy = zbus::Proxy::new(
             &conn,
@@ -144,15 +177,46 @@ pub async fn announce(app: &AppHandle, title: &str, detail: &str) {
             "org.freedesktop.Notifications",
         )
         .await?;
+        // Subscribe before showing it, so a quick click isn't missed.
+        let mut clicks = proxy.receive_signal("ActionInvoked").await?;
+        let mut closed = proxy.receive_signal("NotificationClosed").await?;
         let hints: std::collections::HashMap<&str, zbus::zvariant::Value<'_>> = Default::default();
-        let actions: Vec<&str> = Vec::new();
-        let _: u32 = proxy
+        // "default" is a click on the notification itself.
+        let actions = if path.is_some() { vec!["default", "Open", "open", "Open"] } else { Vec::new() };
+        let id: u32 = proxy
             .call("Notify", &("Pinakin", 0u32, "pinakin", title, detail, actions, hints, 5000i32))
             .await?;
-        Ok::<_, zbus::Error>(())
-    };
-    if let Err(e) = sent.await {
-        tracing::warn!(error = %e, "couldn't show a notification");
+        let Some(path) = path.map(Path::to_owned) else { return Ok(()) };
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            let clicked = async {
+                loop {
+                    // Servers send ActionInvoked, then NotificationClosed.
+                    tokio::select! {
+                        biased;
+                        Some(msg) = clicks.next() => {
+                            if msg.body().deserialize::<(u32, String)>().is_ok_and(|(n, _)| n == id) {
+                                return true;
+                            }
+                        }
+                        Some(msg) = closed.next() => {
+                            // Expired ones (1) may stay clickable in a
+                            // notification centre; others are gone.
+                            let gone = msg.body().deserialize::<(u32, u32)>();
+                            if gone.is_ok_and(|(n, reason)| n == id && reason != 1) {
+                                return false;
+                            }
+                        }
+                        else => return false,
+                    }
+                }
+            };
+            if tokio::time::timeout(CLICKABLE, clicked).await.unwrap_or(false) {
+                show_window(&app);
+                let _ = app.emit("view", &path);
+            }
+        });
+        Ok(())
     }
 }
 

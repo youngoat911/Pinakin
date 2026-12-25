@@ -9,6 +9,12 @@
 // saves every screen. Super+Shift+R is left alone: niri's default config
 // uses it.
 
+// Opens Pinakin's window small and in the middle of the screen, not tiled.
+window-rule {
+    match app-id="^pinakin-app$" title="^Pinakin$"
+    open-floating true
+}
+
 binds {
     Super+Shift+S { spawn "pinakin-app" "--select"; }
     Super+Shift+A { spawn "pinakin" "shot"; }

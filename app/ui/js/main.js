@@ -1,16 +1,18 @@
 // Starts the window: theme, sidebar, pages, and the backend's events.
 
 import { call, on } from './api.js';
-import { startDaemon } from './actions.js';
+import { savedActions } from './actions.js';
+import { mountBanner } from './banner.js';
 import { icon } from './icons.js';
 import * as activity from './pages/activity.js';
 import * as gallery from './pages/gallery.js';
 import * as home from './pages/home.js';
 import * as settings from './pages/settings.js';
 import {
-  emit, loadCaptures, loadSettings, recordingElapsed, refreshStatus, setStatus, state, subscribe,
+  emit, loadCaptures, loadSettings, recall, refreshStatus, remember, setStatus, subscribe,
 } from './store.js';
-import { button, closeMenu, fill, formatDuration, h, showError, toast } from './ui.js';
+import { closeMenu, h, showError, toast } from './ui.js';
+import { closeViewer, viewCapture } from './viewer.js';
 
 const PAGES = { home, gallery, activity, settings };
 const ORDER = ['home', 'gallery', 'activity', 'settings'];
@@ -28,50 +30,23 @@ function applyTheme(theme) {
 
 // ---------- Sidebar ----------
 
-// Built once: only the title is a live region, so the recording timer in
-// the caption isn't read out every second.
-const daemonDot = h('span', { class: 'dot' });
-const daemonTitle = h('span', { class: 'strong', 'aria-live': 'polite' });
-const daemonCaption = h('div', { class: 'caption muted' });
-const daemonStart = button({ kind: 'secondary', small: true, icon: 'power', label: 'Start daemon', onClick: startDaemon });
-fill(document.getElementById('daemon'),
-  h('div', { class: 'row' }, daemonDot, daemonTitle), daemonCaption, daemonStart);
+// The menu button folds the sidebar to its icons. Until it is used, narrow
+// windows start folded.
+const NARROW = matchMedia('(max-width: 719px)');
+const menuButton = document.getElementById('menu-button');
 
-function daemonState() {
-  const s = state.status;
-  if (!s.running) return 'stopped';
-  if (s.private_mode) return 'private';
-  if (s.recordings.length) return 'recording';
-  return 'running';
+function renderSidebar() {
+  const folded = recall('sidebarFolded', null) ?? NARROW.matches;
+  document.querySelector('.app').classList.toggle('folded', folded);
+  menuButton.setAttribute('aria-expanded', String(!folded));
+  menuButton.title = folded ? 'Expand the sidebar' : 'Collapse the sidebar';
+  menuButton.setAttribute('aria-label', menuButton.title);
 }
-
-function daemonCaptionText(kind) {
-  const s = state.status;
-  if (kind === 'stopped') return 'It starts when you capture.';
-  if (kind === 'private') return 'Every capture is blocked.';
-  if (kind === 'recording') {
-    const target = s.active.find((a) => a.kind === 'recording')?.target ?? 'a display';
-    return `${formatDuration(recordingElapsed())} · ${target}`;
-  }
-  const names = state.displays.map((d) => d.name).join(', ');
-  return [s.version ? `Version ${s.version}` : null, names || null].filter(Boolean).join(' · ');
-}
-
-const DAEMON = {
-  stopped: ['', 'Daemon stopped'],
-  private: ['private', 'Private mode on'],
-  recording: ['rec', 'Recording'],
-  running: ['success', 'Daemon running'],
-};
-
-function renderDaemon() {
-  const kind = daemonState();
-  const [dot, title] = DAEMON[kind];
-  daemonDot.className = `dot ${dot}`;
-  if (daemonTitle.textContent !== title) daemonTitle.textContent = title;
-  daemonCaption.textContent = daemonCaptionText(kind);
-  daemonStart.hidden = kind !== 'stopped';
-}
+menuButton.addEventListener('click', () => {
+  remember('sidebarFolded', menuButton.getAttribute('aria-expanded') === 'true');
+  renderSidebar();
+});
+NARROW.addEventListener('change', renderSidebar);
 
 // ---------- Pages ----------
 
@@ -89,6 +64,7 @@ function route() {
     return;
   }
   closeMenu(false);
+  closeViewer();
   current?.unmount?.();
   const root = h('div', { class: 'page', dataset: { page: name } });
   main.replaceChildren(root);
@@ -116,6 +92,7 @@ document.addEventListener('keydown', (e) => {
 // ---------- Start ----------
 
 async function start() {
+  renderSidebar();
   for (const el of document.querySelectorAll('[data-icon]')) el.prepend(icon(el.dataset.icon));
 
   applyTheme(await call('theme').catch(() => null));
@@ -128,11 +105,15 @@ async function start() {
     loadCaptures();
   });
   on('toast', (error) => showError(error, 'The tray action failed'));
-  on('announce', ({ title, detail }) => { toast(title, { detail }); loadCaptures(); });
+  on('announce', ({ title, detail, path }) => {
+    toast(title, { detail, actions: path ? savedActions(path) : [] });
+    loadCaptures();
+  });
+  // A click on the notification of a capture.
+  on('view', viewCapture);
 
-  subscribe('status', renderDaemon);
-  subscribe('displays', renderDaemon);
-  subscribe('tick', renderDaemon);
+  subscribe('view', viewCapture);
+  mountBanner(document.getElementById('banner'));
   // The recording dot blinks with the second's tick (see .dot.rec).
   let dim = false;
   subscribe('tick', () => {
@@ -142,7 +123,6 @@ async function start() {
 
   const [, loaded] = await Promise.allSettled([refreshStatus(), loadSettings()]);
   if (loaded.status === 'rejected') showError(loaded.reason, 'Couldn’t read the settings');
-  renderDaemon();
 
   window.addEventListener('hashchange', route);
   route();

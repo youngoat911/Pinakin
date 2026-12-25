@@ -19,6 +19,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 use pinakin_app::agents;
 use pinakin_app::select::Mode;
@@ -28,6 +29,9 @@ use tokio::sync::{Notify, Semaphore};
 
 /// Thumbnails made at once: recordings need a GStreamer pipeline each.
 const THUMBNAIL_JOBS: usize = 4;
+
+/// When the hidden selection overlay is made, after the start.
+const PREPARE_OVERLAY: Duration = Duration::from_secs(2);
 
 pub struct AppState {
     pub daemon: daemon::Daemon,
@@ -52,6 +56,13 @@ pub struct AppState {
     pub keep_in_tray: AtomicBool,
     /// The drag-to-select overlay, while it is open (D98).
     pub selecting: Mutex<Option<commands::Selecting>>,
+    /// The window was open when an area recording started, so it comes back
+    /// when nothing records any more (D116).
+    pub return_after_recording: AtomicBool,
+    /// Held while a selection is being opened.
+    pub opening: tokio::sync::Mutex<()>,
+    /// The overlay has the frozen frame and is on screen.
+    pub overlay_ready: Notify,
 }
 
 /// Locks `m`, even if a thread panicked while holding it.
@@ -155,6 +166,9 @@ fn main() -> ExitCode {
         theme: Mutex::new(None),
         keep_in_tray: AtomicBool::new(false),
         selecting: Mutex::new(None),
+        return_after_recording: AtomicBool::new(false),
+        opening: tokio::sync::Mutex::new(()),
+        overlay_ready: Notify::new(),
     };
 
     let app = tauri::Builder::default()
@@ -181,6 +195,7 @@ fn main() -> ExitCode {
             commands::captures,
             commands::thumbnail,
             commands::delete_capture,
+            commands::view_capture,
             commands::open_capture,
             commands::show_capture,
             commands::open_place,
@@ -200,12 +215,17 @@ fn main() -> ExitCode {
             commands::set_autostart,
             commands::select_start,
             commands::select_view,
+            commands::select_ready,
             commands::select_done,
             commands::select_cancel,
         ])
         .setup(move |app| {
             let handle = app.handle().clone();
             let state = handle.state::<AppState>();
+            // First, before the page loads.
+            if let Some(w) = handle.get_webview_window("main") {
+                desktop::allow_file_media(&w);
+            }
             let tray_host = tauri::async_runtime::block_on(desktop::has_tray_host());
             match tray::create(&handle) {
                 Ok(tray) => {
@@ -234,6 +254,13 @@ fn main() -> ExitCode {
             });
             if let Some(mode) = args.select {
                 open_selection(handle.clone(), mode);
+            } else {
+                // Once the window has had time to load (D116).
+                let handle = handle.clone();
+                tauri::async_runtime::spawn(async move {
+                    tokio::time::sleep(PREPARE_OVERLAY).await;
+                    commands::prepare_overlay(&handle);
+                });
             }
             live::start(handle);
             Ok(())
@@ -246,6 +273,14 @@ fn main() -> ExitCode {
             {
                 api.prevent_close();
                 let _ = window.hide();
+            }
+            // Without a tray, closing the window quits. The hidden overlay is
+            // a window too, so Tauri wouldn't do that by itself.
+            WindowEvent::Destroyed
+                if window.label() == "main"
+                    && !window.state::<AppState>().keep_in_tray.load(Ordering::Relaxed) =>
+            {
+                window.app_handle().exit(0)
             }
             // The overlay closed by the compositor, or gone with its web
             // process: drop the frozen frame (D98).

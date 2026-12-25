@@ -69,13 +69,13 @@ export function mount(root) {
     }
     liveKey = key;
     liveTimer = null;
-    if (!s.running || s.private_mode || !s.active.length) {
-      const text = !s.running ? 'The daemon isn’t running, so nothing is capturing.'
-        : s.private_mode ? 'Private mode is on: every capture is refused.'
-          : 'Nothing is capturing right now.';
+    // The banner above every page says so when the daemon is stopped or
+    // private mode is on.
+    liveHost.hidden = key === 'stopped' || key === 'private';
+    if (liveHost.hidden) return;
+    if (!s.active.length) {
       fill(liveHost, h('div', { class: 'banner' },
-        h('span', { class: `dot${s.private_mode ? ' private' : ''}` }),
-        h('span', { class: 'grow', text })));
+        h('span', { class: 'dot' }), h('span', { class: 'grow', text: 'Nothing is capturing right now.' })));
       return;
     }
     fill(liveHost, ...s.active.map((a) => {

@@ -100,6 +100,7 @@ export function mount(root, params) {
     const formatHost = h('span', { style: 'display: contents' });
     const fpsHost = h('span', { style: 'display: contents' });
     const configPath = h('span');
+    const version = h('span');
     const autostartHost = h('span', { style: 'display: contents' });
 
     host.append(
@@ -119,8 +120,9 @@ export function mount(root, params) {
           'Adds Pinakin to your desktop\'s autostart (~/.config/autostart), which niri runs. Hyprland doesn\'t: run pinakin-app --hidden from hl.on("hyprland.start", …) in hyprland.lua instead, or exec-once in hyprland.conf on 0.56 and older.',
           autostartHost)),
       h('p', { class: 'foot' }, icon('check'),
-        h('span', {}, 'Changes are saved to ', configPath, ' at once. The daemon reads it on every request. '),
-        h('button', { class: 'link', type: 'button', text: 'Open file', onClick: () => openPlace('config') })));
+        h('span', {}, 'Changes are saved to ', configPath, ' at once. The daemon reads it on every request. ',
+          h('button', { class: 'link', type: 'button', text: 'Open file', onClick: () => openPlace('config') })),
+        version));
 
     function render() {
       const s = state.settings;
@@ -128,6 +130,7 @@ export function mount(root, params) {
       if (document.activeElement !== shotDir) shotDir.reset(s.screenshot_dir);
       if (document.activeElement !== videoDir) videoDir.reset(s.video_dir);
       configPath.textContent = s.config_path;
+      version.textContent = state.status.version ? `Version ${state.status.version}` : '';
       keepFocus(host, () => {
         fill(formatHost, select({
           key: 'format', label: 'Screenshot format', value: s.screenshot_format,
@@ -328,7 +331,7 @@ export function mount(root, params) {
     let data = null;
     let chosen = null;
     const detected = h('h3');
-    const chipsHost = h('div', { style: 'flex: none' });
+    const chipsHost = h('div');
     const tbody = h('tbody');
     const target = h('h3', { class: 'grow' });
     const note = h('p', { class: 'caption muted' });
@@ -337,7 +340,7 @@ export function mount(root, params) {
     const statusHead = h('th', { class: 'status-col label', scope: 'col', text: 'Status' });
 
     host.append(
-      h('div', { class: 'row', style: 'gap: 12px' }, iconBox('monitor', '', true),
+      h('div', { class: 'row detected' }, iconBox('monitor', '', true),
         h('div', { class: 'stack grow' }, detected,
           h('p', { class: 'caption', text: 'Wayland apps can’t grab global keys, so binds live in your compositor’s config. Pinakin never edits that file.' })),
         chipsHost),
@@ -384,7 +387,7 @@ export function mount(root, params) {
           h('h3', { text: allBound ? 'Your shortcuts are set up' : 'Set up your shortcuts in two steps' }),
           h('p', { class: 'caption', text: allBound
             ? 'niri runs Pinakin when you press these keys. Change a key below, then save the file again.'
-            : 'Pinakin writes its binds to their own file. You add one line to niri’s config, once.' })),
+            : 'Pinakin writes its binds to their own file, with a rule that opens its window small and centred. You add one line to niri’s config, once.' })),
           button({ kind: 'ghost', small: true, icon: 'refresh', label: 'Check again', dataset: { key: 'recheck' }, onClick: (e) => busy(e.currentTarget, load) })),
         clashes.length ? h('div', { class: 'setting' }, h('p', { class: 'caption warn-text', text:
           `${clashes.map((b) => b.keys).join(', ')} ${clashes.length === 1 ? 'is' : 'are'} already used in your niri config. Pinakin’s file is read last, so its bind would replace yours. Pick other keys below to keep both.` })) : null,

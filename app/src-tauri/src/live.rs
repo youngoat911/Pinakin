@@ -3,14 +3,17 @@
 //! gallery and activity pages update without a restart (M6).
 
 use std::fs;
+use std::path::PathBuf;
+use std::sync::atomic::Ordering;
 use std::time::{Duration, SystemTime};
 
 use pinakin_app::gallery;
+use pinakin_app::hiding::Window;
 use pinakin_app::status::StatusView;
 use pinakin_core::Config;
 use tauri::{AppHandle, Emitter, Manager};
 
-use crate::{AppState, lock};
+use crate::{AppState, desktop, lock};
 
 const TICK: Duration = Duration::from_secs(1);
 /// Folders and the log are checked every this many ticks.
@@ -29,11 +32,12 @@ pub fn poke(app: &AppHandle) {
 pub async fn refresh_status(app: &AppHandle) -> StatusView {
     let state = app.state::<AppState>();
     let view = StatusView::from(state.daemon.status().await);
-    let changed = {
+    let (changed, recorded) = {
         let mut last = lock(&state.status);
         let changed = *last != view;
+        let recorded = last.recordings.first().map(|r| r.path.clone());
         *last = view.clone();
-        changed
+        (changed, recorded)
     };
     if changed {
         let _ = app.emit("status", &view);
@@ -41,7 +45,23 @@ pub async fn refresh_status(app: &AppHandle) -> StatusView {
             tray.update(&view);
         }
     }
+    if !view.is_recording() && state.return_after_recording.swap(false, Ordering::Relaxed) {
+        come_back(app, recorded).await;
+    }
     view
+}
+
+/// Shows the window again after an area recording, and says what was saved.
+/// Someone who opened it meanwhile has seen that already.
+async fn come_back(app: &AppHandle, recorded: Option<PathBuf>) {
+    if desktop::main_window(app).is_some_and(|w| w.is_shown()) {
+        return;
+    }
+    desktop::show_window(app);
+    if let Some(path) = recorded.filter(|p| p.is_file()) {
+        let detail = pinakin_app::contract_home(&path);
+        desktop::announce_saved(app, "Recording saved", &detail, &path).await;
+    }
 }
 
 type FileSig = (Option<u64>, Option<(u64, Option<SystemTime>)>);

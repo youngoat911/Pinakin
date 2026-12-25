@@ -3,6 +3,8 @@
 //! the config file itself, so browsing doesn't fill the audit log.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::Ordering;
+use std::time::Duration;
 
 use chrono::DateTime;
 use pinakin_app::activity::{self, Row};
@@ -22,7 +24,7 @@ use pinakin_daemon::protocol::{
 };
 use serde::Serialize;
 use serde_json::Value;
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::daemon::unexpected;
 use crate::{AppState, desktop, live, lock};
@@ -80,15 +82,21 @@ pub async fn screenshot(app: AppHandle, display: Option<String>, region: Option<
 }
 
 /// Takes a screenshot with the window hidden, so it isn't in the picture
-/// (O12, D91). The window comes back afterwards, also on errors.
+/// (O12, D91). The window comes back afterwards, also on errors, and a toast
+/// or a notification says what was saved (D116).
 pub async fn take_screenshot(app: &AppHandle, args: ScreenshotArgs) -> Result<Capture> {
     let window = desktop::main_window(app);
     let reply =
         hiding::without_window(window.as_ref(), hiding::SETTLE, daemon(app, Request::Screenshot(args)));
-    match reply.await? {
-        Reply::Screenshot(c) => Ok(c),
-        _ => Err(unexpected()),
-    }
+    let Reply::Screenshot(saved) = reply.await? else { return Err(unexpected()) };
+    let detail = format!("{} · {}×{}", pinakin_app::contract_home(&saved.path), saved.width, saved.height);
+    desktop::announce_saved(app, "Screenshot saved", &detail, &saved.path).await;
+    Ok(saved)
+}
+
+/// Whether the app can be reached from the tray while its window is hidden.
+fn keeps_in_tray(app: &AppHandle) -> bool {
+    app.state::<AppState>().keep_in_tray.load(Ordering::Relaxed)
 }
 
 #[tauri::command]
@@ -161,6 +169,35 @@ pub async fn delete_capture(app: AppHandle, path: PathBuf) -> Result<()> {
     .await
 }
 
+/// Where the page loads a capture from.
+#[derive(Debug, Serialize)]
+pub struct CaptureView {
+    path: PathBuf,
+    /// For recordings: WebKitGTK plays files, but nothing from the asset
+    /// protocol without a GStreamer plugin that only Tauri's own bundles
+    /// ship (D117).
+    url: Option<String>,
+}
+
+/// Lets the window show one capture, after checking it is one (D67).
+#[tauri::command]
+pub fn view_capture(app: AppHandle, state: AppS<'_>, path: PathBuf) -> Result<CaptureView> {
+    let path = gallery::owned(&path, &config(&state)?)?;
+    let url = match gallery::kind(&path) {
+        Some(CaptureKind::Recording) => Some(
+            url::Url::from_file_path(&path).map_err(|()| UiError::invalid("not an absolute path"))?.into(),
+        ),
+        _ => {
+            app.asset_protocol_scope()
+                .allow_file(&path)
+                .map_err(|e| UiError::new("internal", e.to_string()))?;
+            None
+        }
+    };
+    Ok(CaptureView { path, url })
+}
+
+/// Opens a capture in the desktop's default app.
 #[tauri::command]
 pub fn open_capture(state: AppS<'_>, path: PathBuf) -> Result<()> {
     desktop::open(&gallery::owned(&path, &config(&state)?)?)
@@ -426,15 +463,51 @@ pub struct SelectView {
 
 const OVERLAY: &str = "select";
 
+/// How long the overlay may take to load the frozen frame.
+const OVERLAY_READY: Duration = Duration::from_secs(10);
+
+/// The overlay's window, made hidden if there isn't one. It is kept between
+/// selections, because starting a web view takes longer than all the rest
+/// (D116).
+fn overlay(app: &AppHandle) -> Result<tauri::WebviewWindow> {
+    if let Some(w) = app.get_webview_window(OVERLAY) {
+        return Ok(w);
+    }
+    tauri::WebviewWindowBuilder::new(app, OVERLAY, tauri::WebviewUrl::App("select.html".into()))
+        .title("Pinakin: select an area")
+        .visible(false)
+        // Until its first frame is drawn; the default flashes white.
+        .background_color(tauri::window::Color(0, 0, 0, 255))
+        .fullscreen(true)
+        .decorations(false)
+        .resizable(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .focused(true)
+        .build()
+        .map_err(|e| UiError::new("internal", format!("opening the overlay: {e}")))
+}
+
+/// Makes the overlay ahead of the first selection.
+pub fn prepare_overlay(app: &AppHandle) {
+    if let Err(e) = overlay(app) {
+        tracing::warn!(error = %e.message, "couldn't prepare the overlay");
+    }
+}
+
 /// Opens the overlay: hides the main window, has the daemon freeze the
 /// screen, then shows the frozen frame full screen on the focused monitor.
 /// A second call while one is open brings that one forward.
 pub async fn select_open(app: &AppHandle, mode: Mode) -> Result<()> {
-    if let Some(w) = app.get_webview_window(OVERLAY) {
-        let _ = w.set_focus();
+    let state = app.state::<AppState>();
+    // One at a time, also while the screen is still being frozen.
+    let Ok(_opening) = state.opening.try_lock() else { return Ok(()) };
+    if lock(&state.selecting).is_some() {
+        if let Some(w) = app.get_webview_window(OVERLAY) {
+            let _ = w.set_focus();
+        }
         return Ok(());
     }
-    let state = app.state::<AppState>();
     // The daemon refuses too; this saves hiding the window for nothing.
     if lock(&state.status).private_mode {
         return Err(UiError::new("private_mode", "private mode is on, so Pinakin captures nothing"));
@@ -445,7 +518,7 @@ pub async fn select_open(app: &AppHandle, mode: Mode) -> Result<()> {
         hiding::Window::hide(w);
         tokio::time::sleep(hiding::SETTLE).await;
     }
-    let restore = shown || !state.keep_in_tray.load(std::sync::atomic::Ordering::Relaxed);
+    let restore = shown || !keeps_in_tray(app);
     let result = freeze(app, mode, restore).await;
     if result.is_err() && restore {
         desktop::show_window(app);
@@ -463,21 +536,38 @@ async fn freeze(app: &AppHandle, mode: Mode, restore: bool) -> Result<()> {
         Mode::Shot => "Pinakin: select an area",
         Mode::Record => "Pinakin: select an area to record",
     };
-    let built = tauri::WebviewWindowBuilder::new(app, OVERLAY, tauri::WebviewUrl::App("select.html".into()))
-        .title(title)
-        .fullscreen(true)
-        .decorations(false)
-        .resizable(false)
-        .always_on_top(true)
-        .skip_taskbar(true)
-        .focused(true)
-        .build();
-    if let Err(e) = built {
-        lock(&state.selecting).take();
-        discard(app, id).await;
-        return Err(UiError::new("internal", format!("opening the overlay: {e}")));
+    // A page that is still loading asks for the selection by itself. Either
+    // way it calls `select_ready` once the picture can be drawn, so the
+    // overlay never shows without it.
+    let shown = async {
+        let w = overlay(app)?;
+        let _ = w.set_title(title);
+        let _ = w.emit_to(OVERLAY, "select-begin", ());
+        tokio::time::timeout(OVERLAY_READY, state.overlay_ready.notified())
+            .await
+            .map_err(|_| UiError::new("internal", "the selection overlay didn't load"))
     }
-    Ok(())
+    .await;
+    if shown.is_err() {
+        lock(&state.selecting).take();
+        // Start afresh next time.
+        if let Some(w) = app.get_webview_window(OVERLAY) {
+            let _ = w.destroy();
+        }
+        discard(app, id).await;
+    }
+    shown
+}
+
+/// The overlay has loaded the frozen frame: show it.
+#[tauri::command]
+pub fn select_ready(window: tauri::WebviewWindow, state: AppS<'_>) {
+    if window.label() != OVERLAY || lock(&state.selecting).is_none() {
+        return;
+    }
+    let _ = window.show();
+    let _ = window.set_focus();
+    state.overlay_ready.notify_one();
 }
 
 /// Asks the daemon to drop a frozen frame. Failure is only logged: the
@@ -491,12 +581,14 @@ async fn discard(app: &AppHandle, id: String) {
 }
 
 /// Ends the selection: drops the frozen frame unless the daemon already
-/// did, closes the overlay, and shows the main window again if it was
+/// did, hides the overlay, and shows the main window again if it was
 /// hidden, unless `keep_hidden`.
 async fn finish_selecting(app: &AppHandle, keep_hidden: bool, drop_frame: bool) {
     let Some(sel) = lock(&app.state::<AppState>().selecting).take() else { return };
     if let Some(w) = app.get_webview_window(OVERLAY) {
-        let _ = w.destroy();
+        let _ = w.hide();
+        // The page lets go of the picture of the screen.
+        let _ = w.emit_to(OVERLAY, "select-end", ());
     }
     if drop_frame {
         discard(app, sel.frozen.id).await;
@@ -582,11 +674,17 @@ pub async fn select_done(app: AppHandle, display: String, drawn: Option<Area>) -
         Mode::Record => {
             // The overlay mustn't be in the recording, nor the window, unless
             // there is no tray to stop the recording from.
-            let tray = app.state::<AppState>().keep_in_tray.load(std::sync::atomic::Ordering::Relaxed);
+            let tray = keeps_in_tray(&app);
+            let was_open = lock(&app.state::<AppState>().selecting).as_ref().is_some_and(|s| s.restore);
             finish_selecting(&app, tray, true).await;
             let args = RecordArgs { region, ..RecordArgs::default() };
             match daemon(&app, Request::RecordStart(args)).await {
-                Ok(Reply::RecordingStarted(r)) => Ok(Selected::Record(r)),
+                Ok(Reply::RecordingStarted(r)) => {
+                    // See `live`: the window returns when the recording ends.
+                    live::refresh_status(&app).await;
+                    app.state::<AppState>().return_after_recording.store(tray && was_open, Ordering::Relaxed);
+                    Ok(Selected::Record(r))
+                }
                 Ok(_) => Err(unexpected()),
                 Err(e) => {
                     // Nothing records, so the window may come back.
@@ -606,11 +704,17 @@ pub async fn select_done(app: AppHandle, display: String, drawn: Option<Area>) -
     live::poke(&app);
     match &result {
         Ok(Selected::Shot(c)) => {
-            let detail = format!("{} · {}×{}, copied to the clipboard", c.path.display(), c.width, c.height);
-            desktop::announce(&app, "Screenshot saved", &detail).await;
+            let path = pinakin_app::contract_home(&c.path);
+            let detail = format!("{path} · {}×{}, copied to the clipboard", c.width, c.height);
+            desktop::announce_saved(&app, "Screenshot saved", &detail, &c.path).await;
         }
         Ok(Selected::Record(_)) => {
-            let detail = "Stop it from the tray, the window, or pinakin toggle.";
+            let returns = app.state::<AppState>().return_after_recording.load(Ordering::Relaxed);
+            let detail = if returns {
+                "Stop it from the tray, or with pinakin toggle. Pinakin's window comes back then."
+            } else {
+                "Stop it from the tray, the window, or pinakin toggle."
+            };
             desktop::announce(&app, "Recording the area", detail).await;
         }
         Err(e) => desktop::announce(&app, "Nothing captured", &e.message).await,
