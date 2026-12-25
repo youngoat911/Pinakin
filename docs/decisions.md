@@ -708,7 +708,7 @@ The user wants Pinakin on Windows and macOS too, Windows first. Nobody here has 
 The README opens with a 30-second tour of Pinakin. The user chose the length and the look, and asked for only the finished video in the repository, not its source.
 
 **Two files, in `media/`:**
-- `pinakin-showcase.gif` (800 px wide, 12 frames a second, 8.9 MB) plays in the README, silently. Clicking it opens the MP4.
+- `pinakin-showcase.gif` (800 px wide, 12 frames a second, 8.9 MB) plays in the README, silently. Clicking it downloads the MP4: GitHub's own page for the file says it is too big to show, so the links use `?raw=true`.
 - `pinakin-showcase.mp4` (1080p, H.264, 6 MB) is the full version, with sound.
 
 **Why a GIF.** GitHub's Markdown renderer removes a `<video>` tag that points at a file in the repository (checked with its `/markdown` API on 2026-12-25). Repository images do show.
