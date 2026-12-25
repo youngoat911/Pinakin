@@ -1,6 +1,6 @@
 //! Keeping the window out of its own screenshots (O12, D91): it hides
-//! before the capture. It comes back if the capture failed or was
-//! cancelled; after one that worked, the caller decides (D116).
+//! before the capture and comes back after it, whether the capture worked,
+//! failed, or was cancelled.
 
 use std::future::Future;
 use std::time::Duration;
@@ -29,25 +29,19 @@ impl<W: Window> Drop for Restore<'_, W> {
 }
 
 /// Runs `capture` with `window` hidden, if it was on screen, then shows it
-/// again if `come_back` says so, or if the capture was cancelled. A window
-/// that wasn't on screen is left alone.
+/// again. A window that wasn't on screen is left alone.
 pub async fn without_window<W: Window, T>(
     window: Option<&W>,
     settle: Duration,
     capture: impl Future<Output = T>,
-    come_back: impl FnOnce(&T) -> bool,
 ) -> T {
     let shown = window.filter(|w| w.is_shown());
-    let mut restore = Restore(shown);
+    let _restore = Restore(shown);
     if let Some(w) = shown {
         w.hide();
         tokio::time::sleep(settle).await;
     }
-    let result = capture.await;
-    if !come_back(&result) {
-        restore.0 = None;
-    }
-    result
+    capture.await
 }
 
 #[cfg(test)]
@@ -83,15 +77,10 @@ mod tests {
     #[tokio::test]
     async fn the_window_is_hidden_during_the_capture_and_shown_after() {
         let w = shown();
-        let seen = without_window(
-            Some(&w),
-            Duration::ZERO,
-            async {
-                w.log.borrow_mut().push("capture");
-                w.is_shown()
-            },
-            |_| true,
-        )
+        let seen = without_window(Some(&w), Duration::ZERO, async {
+            w.log.borrow_mut().push("capture");
+            w.is_shown()
+        })
         .await;
         assert!(!seen, "the window was on screen during the capture");
         assert_eq!(*w.log.borrow(), ["hide", "capture", "show"]);
@@ -102,24 +91,15 @@ mod tests {
     async fn the_window_comes_back_after_an_error() {
         let w = shown();
         let result: Result<(), &str> =
-            without_window(Some(&w), Duration::ZERO, async { Err("portal_denied") }, Result::is_err).await;
+            without_window(Some(&w), Duration::ZERO, async { Err("portal_denied") }).await;
         assert_eq!(result, Err("portal_denied"));
         assert_eq!(*w.log.borrow(), ["hide", "show"]);
     }
 
     #[tokio::test]
-    async fn the_window_can_stay_hidden_after_a_capture_that_worked() {
-        let w = shown();
-        let result: Result<(), &str> =
-            without_window(Some(&w), Duration::ZERO, async { Ok(()) }, Result::is_err).await;
-        assert_eq!(result, Ok(()));
-        assert_eq!(*w.log.borrow(), ["hide"]);
-    }
-
-    #[tokio::test]
     async fn the_window_comes_back_when_the_capture_is_cancelled() {
         let w = shown();
-        let capture = without_window(Some(&w), Duration::ZERO, std::future::pending::<()>(), |_| false);
+        let capture = without_window(Some(&w), Duration::ZERO, std::future::pending::<()>());
         let timed_out = tokio::time::timeout(Duration::from_millis(20), capture).await;
         assert!(timed_out.is_err());
         assert_eq!(*w.log.borrow(), ["hide", "show"]);
@@ -128,8 +108,8 @@ mod tests {
     #[tokio::test]
     async fn a_hidden_window_is_left_alone() {
         let w = Fake::default();
-        without_window(Some(&w), Duration::ZERO, async {}, |_| true).await;
+        without_window(Some(&w), Duration::ZERO, async {}).await;
         assert!(w.log.borrow().is_empty());
-        without_window(None::<&Fake>, Duration::ZERO, async {}, |_| true).await;
+        without_window(None::<&Fake>, Duration::ZERO, async {}).await;
     }
 }

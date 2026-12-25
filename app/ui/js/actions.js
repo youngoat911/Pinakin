@@ -29,8 +29,7 @@ export function savedActions(path) {
   ];
 }
 
-/** Rust announces the result, since this window hides for the capture and
- *  stays hidden after it (D116). */
+/** Rust announces the result: the window may be hidden by then. */
 export async function takeScreenshot({ display = null, region = null } = {}) {
   try {
     await call('screenshot', { display, region });

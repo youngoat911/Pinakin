@@ -33,7 +33,7 @@ The window has four pages:
 
 The ☰ button folds the sidebar to its icons. A banner above the page appears when the daemon is stopped, private mode is on, or something is being recorded.
 
-The window hides for a capture and stays in the tray after it. A notification says what was saved, and clicking it opens the capture. Without a tray, the window comes back instead.
+The window hides for a screenshot, so it isn't in the picture, and comes back after it. While an area is being recorded it stays in the tray, and comes back when the recording stops. If the window wasn't open, a notification says what was saved, and clicking it opens the capture.
 
 The tray icon is grey when idle, red while recording, and violet in private mode. Its menu has the quick actions and Quit. Closing the window keeps the app in the tray. Quitting the app never stops the daemon or a recording. The theme follows your system's dark or light setting.
 

@@ -732,7 +732,7 @@ The user asked for six changes to the window: one card for screenshots and recor
 
 **The size.** 900×600, at least 560×420. An app can't place its own window on Wayland, and niri tiles windows by default, so the niri file that Settings › Shortcuts writes gains a window rule with `open-floating true`. niri opens floating windows in the middle of the screen at the size they ask for. People who saved that file before have to save it again. There is no rule for Hyprland or COSMIC, because nobody has tested one there.
 
-### D116. The overlay is made ahead, and the window stays away
+### D116. The overlay is made ahead, and the window comes back
 **What was wrong.** Rapid pictures of the screen while selecting (nested niri, a stand-in portal, three selections) showed a blank white window fading in first. The frozen picture replaced it 0.6 to 0.8 s after the key press. It looked like another window opening.
 
 **Now** the overlay's window is made hidden, 2 s after the app starts, and is kept between selections. It loads the frozen frame while hidden and is shown only once the picture can be drawn. In the same test, the picture was fully on screen after about 0.35 to 0.4 s. The first selection after a start is different: its window is on screen about 0.1 s before the page has drawn. That flashed white, so the window's background is now black. Making it transparent didn't help, because niri paints black behind a full-screen window.
@@ -741,7 +741,11 @@ The user asked for six changes to the window: one card for screenshots and recor
 
 **The picture of the screen** is dropped from the page when the selection ends, as well as by the daemon (D98). If the overlay can't load within 10 s, its window is thrown away, the frame is discarded and the user is told.
 
-**The window doesn't come back after a capture that worked,** which changes D91 and D98. It stays in the tray, and a notification says what was saved. Clicking the notification opens the capture in the viewer, for up to 5 minutes. The window still comes back after a cancel or an error, and always when there is no tray to reach it from.
+**The window comes back,** as before (D91, D98). The first version of this change left it in the tray after a capture that worked. The user tried it on 2026-12-26 and reported that "the app get closed", so that was undone.
+
+**After an area recording it comes back too,** which is new. It stays in the tray while recording, so that it isn't in the video, and used to stay there afterwards. Now it returns when the recording ends, however it was stopped, if it was open at the start.
+
+**A notification is clickable.** When the window wasn't open, as with a keybind, a notification says what was saved. Clicking it opens the capture in the viewer, for up to 5 minutes.
 
 **What stays.** The 250 ms wait after hiding the window (D91) is still needed, and the overlay is still an ordinary full-screen window that compositors may animate (O22). The `gtk-layer-shell` crate would avoid that, but it is unmaintained and needs GTK bindings older than Tauri's.
 

@@ -151,7 +151,7 @@ niri: niri 26.04 from Fedora's repos.
 | S4 | The daemon starts through the systemd unit and logs to the journal (`journalctl --user -u pinakin`) | passed with a source build and the unit installed by hand, 2026-12-23 (not with the package) |
 | S5 | Recording 1080p30 uses under 15% of a core (O7) | 11% to 24% of a core in 8 s samples with `vah264enc` (O7); the 60 s run is not tested |
 | S6 | The app opens in the desktop's theme, with the tray icon (Manual M6 check) | passed with an installed release build, M6 (not with the package) |
-| S7 | The window's Capture button leaves the window out of the screenshot; the window stays in the tray, and clicking the notification opens the screenshot (D91, D116) | not tested |
+| S7 | The window's Capture button leaves the window out of the screenshot, and the window comes back (D91) | not tested |
 | S8 | With "Start in the tray" on, the app is in the tray after logging in, without a window | not tested |
 | S9 | The Shortcuts tab's binds work when pasted into the compositor's config | niri's binds detected and shown, D79 to D85; pasting and pressing them is not tested |
 | S10 | An agent's first capture shows the approval notification (Manual M5 check) | not tested |
@@ -160,7 +160,7 @@ niri: niri 26.04 from Fedora's repos.
 | S13 | The shipped `portals.conf` example picks a working Screenshot and ScreenCast backend | not tested |
 | S14 | `pinakin-app --select` and its key: the frozen screen shows on the focused monitor; the dragged area is saved and copied, without the overlay in it | partly, with a debug build on one 1920×1080 monitor at scale 1, 2026-12-23 (not with the package): a drag saved the exact area and copied it, and the frame was removed; the focused monitor on a two-monitor setup is not tested |
 | S15 | `pinakin-app --select-record`: the dragged area is recorded; areas under 32×32 are refused in the overlay | with a debug build of the first version only, 2026-12-23: a dragged area was recorded; the 32×32 message on screen is not tested |
-| S16 | Esc, right click, Enter and Whole screen do what the bar says; after Esc or a right click the window comes back if it was open | Esc only, with a debug build, 2026-12-23: the frame was removed and nothing saved; right click, Enter, Whole screen and the window coming back are not tested |
+| S16 | Esc, right click, Enter and Whole screen do what the bar says; the window comes back afterwards if it was open, and after an area recording when it stops (D116) | Esc only, with a debug build, 2026-12-23: the frame was removed and nothing saved; right click, Enter, Whole screen and the window coming back are not tested |
 | S17 | Clicking a capture opens it in the window; a recording plays with sound and seeks (D117) | not tested |
 
 ### Fedora 44 with Hyprland
@@ -175,7 +175,7 @@ Hyprland: not in Fedora's repos; from a COPR (O20).
 | S4 | The daemon starts through the systemd unit and logs to the journal (`journalctl --user -u pinakin`) | not tested |
 | S5 | Recording 1080p30 uses under 15% of a core (O7) | not tested |
 | S6 | The app opens in the desktop's theme, with the tray icon (Manual M6 check) | not tested |
-| S7 | The window's Capture button leaves the window out of the screenshot; the window stays in the tray, and clicking the notification opens the screenshot (D91, D116) | not tested |
+| S7 | The window's Capture button leaves the window out of the screenshot, and the window comes back (D91) | not tested |
 | S8 | With "Start in the tray" on, the app is in the tray after logging in, without a window | not tested |
 | S9 | The Shortcuts tab's binds work when pasted into the compositor's config | not tested |
 | S10 | An agent's first capture shows the approval notification (Manual M5 check) | not tested |
@@ -184,7 +184,7 @@ Hyprland: not in Fedora's repos; from a COPR (O20).
 | S13 | The shipped `portals.conf` example picks a working Screenshot and ScreenCast backend | not tested |
 | S14 | `pinakin-app --select` and its key: the frozen screen shows on the focused monitor; the dragged area is saved and copied, without the overlay in it | not tested |
 | S15 | `pinakin-app --select-record`: the dragged area is recorded; areas under 32×32 are refused in the overlay | not tested |
-| S16 | Esc, right click, Enter and Whole screen do what the bar says; after Esc or a right click the window comes back if it was open | not tested |
+| S16 | Esc, right click, Enter and Whole screen do what the bar says; the window comes back afterwards if it was open, and after an area recording when it stops (D116) | not tested |
 | S17 | Clicking a capture opens it in the window; a recording plays with sound and seeks (D117) | not tested |
 
 ### Fedora 44 with COSMIC
@@ -199,7 +199,7 @@ COSMIC: from Fedora's repos.
 | S4 | The daemon starts through the systemd unit and logs to the journal (`journalctl --user -u pinakin`) | not tested |
 | S5 | Recording 1080p30 uses under 15% of a core (O7) | not tested |
 | S6 | The app opens in the desktop's theme, with the tray icon (Manual M6 check) | not tested |
-| S7 | The window's Capture button leaves the window out of the screenshot; the window stays in the tray, and clicking the notification opens the screenshot (D91, D116) | not tested |
+| S7 | The window's Capture button leaves the window out of the screenshot, and the window comes back (D91) | not tested |
 | S8 | With "Start in the tray" on, the app is in the tray after logging in, without a window | not tested |
 | S9 | The Shortcuts tab's binds work when pasted into the compositor's config | not tested |
 | S10 | An agent's first capture shows the approval notification (Manual M5 check) | not tested |
@@ -208,7 +208,7 @@ COSMIC: from Fedora's repos.
 | S13 | The shipped `portals.conf` example picks a working Screenshot and ScreenCast backend | not tested |
 | S14 | `pinakin-app --select` and its key: the frozen screen shows on the focused monitor; the dragged area is saved and copied, without the overlay in it | not tested |
 | S15 | `pinakin-app --select-record`: the dragged area is recorded; areas under 32×32 are refused in the overlay | not tested |
-| S16 | Esc, right click, Enter and Whole screen do what the bar says; after Esc or a right click the window comes back if it was open | not tested |
+| S16 | Esc, right click, Enter and Whole screen do what the bar says; the window comes back afterwards if it was open, and after an area recording when it stops (D116) | not tested |
 | S17 | Clicking a capture opens it in the window; a recording plays with sound and seeks (D117) | not tested |
 
 ### Fedora 45 with niri
@@ -223,7 +223,7 @@ niri: niri 26.04 from Fedora's repos.
 | S4 | The daemon starts through the systemd unit and logs to the journal (`journalctl --user -u pinakin`) | not tested |
 | S5 | Recording 1080p30 uses under 15% of a core (O7) | not tested |
 | S6 | The app opens in the desktop's theme, with the tray icon (Manual M6 check) | not tested |
-| S7 | The window's Capture button leaves the window out of the screenshot; the window stays in the tray, and clicking the notification opens the screenshot (D91, D116) | not tested |
+| S7 | The window's Capture button leaves the window out of the screenshot, and the window comes back (D91) | not tested |
 | S8 | With "Start in the tray" on, the app is in the tray after logging in, without a window | not tested |
 | S9 | The Shortcuts tab's binds work when pasted into the compositor's config | not tested |
 | S10 | An agent's first capture shows the approval notification (Manual M5 check) | not tested |
@@ -232,7 +232,7 @@ niri: niri 26.04 from Fedora's repos.
 | S13 | The shipped `portals.conf` example picks a working Screenshot and ScreenCast backend | not tested |
 | S14 | `pinakin-app --select` and its key: the frozen screen shows on the focused monitor; the dragged area is saved and copied, without the overlay in it | not tested |
 | S15 | `pinakin-app --select-record`: the dragged area is recorded; areas under 32×32 are refused in the overlay | not tested |
-| S16 | Esc, right click, Enter and Whole screen do what the bar says; after Esc or a right click the window comes back if it was open | not tested |
+| S16 | Esc, right click, Enter and Whole screen do what the bar says; the window comes back afterwards if it was open, and after an area recording when it stops (D116) | not tested |
 | S17 | Clicking a capture opens it in the window; a recording plays with sound and seeks (D117) | not tested |
 
 ### Fedora 45 with Hyprland
@@ -247,7 +247,7 @@ Hyprland: not in Fedora's repos; from a COPR (O20).
 | S4 | The daemon starts through the systemd unit and logs to the journal (`journalctl --user -u pinakin`) | not tested |
 | S5 | Recording 1080p30 uses under 15% of a core (O7) | not tested |
 | S6 | The app opens in the desktop's theme, with the tray icon (Manual M6 check) | not tested |
-| S7 | The window's Capture button leaves the window out of the screenshot; the window stays in the tray, and clicking the notification opens the screenshot (D91, D116) | not tested |
+| S7 | The window's Capture button leaves the window out of the screenshot, and the window comes back (D91) | not tested |
 | S8 | With "Start in the tray" on, the app is in the tray after logging in, without a window | not tested |
 | S9 | The Shortcuts tab's binds work when pasted into the compositor's config | not tested |
 | S10 | An agent's first capture shows the approval notification (Manual M5 check) | not tested |
@@ -256,7 +256,7 @@ Hyprland: not in Fedora's repos; from a COPR (O20).
 | S13 | The shipped `portals.conf` example picks a working Screenshot and ScreenCast backend | not tested |
 | S14 | `pinakin-app --select` and its key: the frozen screen shows on the focused monitor; the dragged area is saved and copied, without the overlay in it | not tested |
 | S15 | `pinakin-app --select-record`: the dragged area is recorded; areas under 32×32 are refused in the overlay | not tested |
-| S16 | Esc, right click, Enter and Whole screen do what the bar says; after Esc or a right click the window comes back if it was open | not tested |
+| S16 | Esc, right click, Enter and Whole screen do what the bar says; the window comes back afterwards if it was open, and after an area recording when it stops (D116) | not tested |
 | S17 | Clicking a capture opens it in the window; a recording plays with sound and seeks (D117) | not tested |
 
 ### Fedora 45 with COSMIC
@@ -271,7 +271,7 @@ COSMIC: from Fedora's repos.
 | S4 | The daemon starts through the systemd unit and logs to the journal (`journalctl --user -u pinakin`) | not tested |
 | S5 | Recording 1080p30 uses under 15% of a core (O7) | not tested |
 | S6 | The app opens in the desktop's theme, with the tray icon (Manual M6 check) | not tested |
-| S7 | The window's Capture button leaves the window out of the screenshot; the window stays in the tray, and clicking the notification opens the screenshot (D91, D116) | not tested |
+| S7 | The window's Capture button leaves the window out of the screenshot, and the window comes back (D91) | not tested |
 | S8 | With "Start in the tray" on, the app is in the tray after logging in, without a window | not tested |
 | S9 | The Shortcuts tab's binds work when pasted into the compositor's config | not tested |
 | S10 | An agent's first capture shows the approval notification (Manual M5 check) | not tested |
@@ -280,7 +280,7 @@ COSMIC: from Fedora's repos.
 | S13 | The shipped `portals.conf` example picks a working Screenshot and ScreenCast backend | not tested |
 | S14 | `pinakin-app --select` and its key: the frozen screen shows on the focused monitor; the dragged area is saved and copied, without the overlay in it | not tested |
 | S15 | `pinakin-app --select-record`: the dragged area is recorded; areas under 32×32 are refused in the overlay | not tested |
-| S16 | Esc, right click, Enter and Whole screen do what the bar says; after Esc or a right click the window comes back if it was open | not tested |
+| S16 | Esc, right click, Enter and Whole screen do what the bar says; the window comes back afterwards if it was open, and after an area recording when it stops (D116) | not tested |
 | S17 | Clicking a capture opens it in the window; a recording plays with sound and seeks (D117) | not tested |
 
 ### openSUSE Tumbleweed with niri
@@ -295,7 +295,7 @@ niri: from the default repos.
 | S4 | The daemon starts through the systemd unit and logs to the journal (`journalctl --user -u pinakin`) | not tested |
 | S5 | Recording 1080p30 uses under 15% of a core (O7) | not tested |
 | S6 | The app opens in the desktop's theme, with the tray icon (Manual M6 check) | not tested |
-| S7 | The window's Capture button leaves the window out of the screenshot; the window stays in the tray, and clicking the notification opens the screenshot (D91, D116) | not tested |
+| S7 | The window's Capture button leaves the window out of the screenshot, and the window comes back (D91) | not tested |
 | S8 | With "Start in the tray" on, the app is in the tray after logging in, without a window | not tested |
 | S9 | The Shortcuts tab's binds work when pasted into the compositor's config | not tested |
 | S10 | An agent's first capture shows the approval notification (Manual M5 check) | not tested |
@@ -304,7 +304,7 @@ niri: from the default repos.
 | S13 | The shipped `portals.conf` example picks a working Screenshot and ScreenCast backend | not tested |
 | S14 | `pinakin-app --select` and its key: the frozen screen shows on the focused monitor; the dragged area is saved and copied, without the overlay in it | not tested |
 | S15 | `pinakin-app --select-record`: the dragged area is recorded; areas under 32×32 are refused in the overlay | not tested |
-| S16 | Esc, right click, Enter and Whole screen do what the bar says; after Esc or a right click the window comes back if it was open | not tested |
+| S16 | Esc, right click, Enter and Whole screen do what the bar says; the window comes back afterwards if it was open, and after an area recording when it stops (D116) | not tested |
 | S17 | Clicking a capture opens it in the window; a recording plays with sound and seeks (D117) | not tested |
 
 ### openSUSE Tumbleweed with Hyprland
@@ -319,7 +319,7 @@ Hyprland: from the default repos.
 | S4 | The daemon starts through the systemd unit and logs to the journal (`journalctl --user -u pinakin`) | not tested |
 | S5 | Recording 1080p30 uses under 15% of a core (O7) | not tested |
 | S6 | The app opens in the desktop's theme, with the tray icon (Manual M6 check) | not tested |
-| S7 | The window's Capture button leaves the window out of the screenshot; the window stays in the tray, and clicking the notification opens the screenshot (D91, D116) | not tested |
+| S7 | The window's Capture button leaves the window out of the screenshot, and the window comes back (D91) | not tested |
 | S8 | With "Start in the tray" on, the app is in the tray after logging in, without a window | not tested |
 | S9 | The Shortcuts tab's binds work when pasted into the compositor's config | not tested |
 | S10 | An agent's first capture shows the approval notification (Manual M5 check) | not tested |
@@ -328,7 +328,7 @@ Hyprland: from the default repos.
 | S13 | The shipped `portals.conf` example picks a working Screenshot and ScreenCast backend | not tested |
 | S14 | `pinakin-app --select` and its key: the frozen screen shows on the focused monitor; the dragged area is saved and copied, without the overlay in it | not tested |
 | S15 | `pinakin-app --select-record`: the dragged area is recorded; areas under 32×32 are refused in the overlay | not tested |
-| S16 | Esc, right click, Enter and Whole screen do what the bar says; after Esc or a right click the window comes back if it was open | not tested |
+| S16 | Esc, right click, Enter and Whole screen do what the bar says; the window comes back afterwards if it was open, and after an area recording when it stops (D116) | not tested |
 | S17 | Clicking a capture opens it in the window; a recording plays with sound and seeks (D117) | not tested |
 
 ### openSUSE Tumbleweed with COSMIC
@@ -343,7 +343,7 @@ COSMIC: from the default repos.
 | S4 | The daemon starts through the systemd unit and logs to the journal (`journalctl --user -u pinakin`) | not tested |
 | S5 | Recording 1080p30 uses under 15% of a core (O7) | not tested |
 | S6 | The app opens in the desktop's theme, with the tray icon (Manual M6 check) | not tested |
-| S7 | The window's Capture button leaves the window out of the screenshot; the window stays in the tray, and clicking the notification opens the screenshot (D91, D116) | not tested |
+| S7 | The window's Capture button leaves the window out of the screenshot, and the window comes back (D91) | not tested |
 | S8 | With "Start in the tray" on, the app is in the tray after logging in, without a window | not tested |
 | S9 | The Shortcuts tab's binds work when pasted into the compositor's config | not tested |
 | S10 | An agent's first capture shows the approval notification (Manual M5 check) | not tested |
@@ -352,7 +352,7 @@ COSMIC: from the default repos.
 | S13 | The shipped `portals.conf` example picks a working Screenshot and ScreenCast backend | not tested |
 | S14 | `pinakin-app --select` and its key: the frozen screen shows on the focused monitor; the dragged area is saved and copied, without the overlay in it | not tested |
 | S15 | `pinakin-app --select-record`: the dragged area is recorded; areas under 32×32 are refused in the overlay | not tested |
-| S16 | Esc, right click, Enter and Whole screen do what the bar says; after Esc or a right click the window comes back if it was open | not tested |
+| S16 | Esc, right click, Enter and Whole screen do what the bar says; the window comes back afterwards if it was open, and after an area recording when it stops (D116) | not tested |
 | S17 | Clicking a capture opens it in the window; a recording plays with sound and seeks (D117) | not tested |
 
 ### openSUSE Leap 16.0 with niri
@@ -367,7 +367,7 @@ niri: only niri 0.1.9 is packaged (O19).
 | S4 | The daemon starts through the systemd unit and logs to the journal (`journalctl --user -u pinakin`) | not tested |
 | S5 | Recording 1080p30 uses under 15% of a core (O7) | not tested |
 | S6 | The app opens in the desktop's theme, with the tray icon (Manual M6 check) | not tested |
-| S7 | The window's Capture button leaves the window out of the screenshot; the window stays in the tray, and clicking the notification opens the screenshot (D91, D116) | not tested |
+| S7 | The window's Capture button leaves the window out of the screenshot, and the window comes back (D91) | not tested |
 | S8 | With "Start in the tray" on, the app is in the tray after logging in, without a window | not tested |
 | S9 | The Shortcuts tab's binds work when pasted into the compositor's config | not tested |
 | S10 | An agent's first capture shows the approval notification (Manual M5 check) | not tested |
@@ -376,7 +376,7 @@ niri: only niri 0.1.9 is packaged (O19).
 | S13 | The shipped `portals.conf` example picks a working Screenshot and ScreenCast backend | not tested |
 | S14 | `pinakin-app --select` and its key: the frozen screen shows on the focused monitor; the dragged area is saved and copied, without the overlay in it | not tested |
 | S15 | `pinakin-app --select-record`: the dragged area is recorded; areas under 32×32 are refused in the overlay | not tested |
-| S16 | Esc, right click, Enter and Whole screen do what the bar says; after Esc or a right click the window comes back if it was open | not tested |
+| S16 | Esc, right click, Enter and Whole screen do what the bar says; the window comes back afterwards if it was open, and after an area recording when it stops (D116) | not tested |
 | S17 | Clicking a capture opens it in the window; a recording plays with sound and seeks (D117) | not tested |
 
 ### Arch Linux with niri
@@ -391,7 +391,7 @@ niri: from the default repos.
 | S4 | The daemon starts through the systemd unit and logs to the journal (`journalctl --user -u pinakin`) | not tested |
 | S5 | Recording 1080p30 uses under 15% of a core (O7) | not tested |
 | S6 | The app opens in the desktop's theme, with the tray icon (Manual M6 check) | not tested |
-| S7 | The window's Capture button leaves the window out of the screenshot; the window stays in the tray, and clicking the notification opens the screenshot (D91, D116) | not tested |
+| S7 | The window's Capture button leaves the window out of the screenshot, and the window comes back (D91) | not tested |
 | S8 | With "Start in the tray" on, the app is in the tray after logging in, without a window | not tested |
 | S9 | The Shortcuts tab's binds work when pasted into the compositor's config | not tested |
 | S10 | An agent's first capture shows the approval notification (Manual M5 check) | not tested |
@@ -400,7 +400,7 @@ niri: from the default repos.
 | S13 | The shipped `portals.conf` example picks a working Screenshot and ScreenCast backend | not tested |
 | S14 | `pinakin-app --select` and its key: the frozen screen shows on the focused monitor; the dragged area is saved and copied, without the overlay in it | not tested |
 | S15 | `pinakin-app --select-record`: the dragged area is recorded; areas under 32×32 are refused in the overlay | not tested |
-| S16 | Esc, right click, Enter and Whole screen do what the bar says; after Esc or a right click the window comes back if it was open | not tested |
+| S16 | Esc, right click, Enter and Whole screen do what the bar says; the window comes back afterwards if it was open, and after an area recording when it stops (D116) | not tested |
 | S17 | Clicking a capture opens it in the window; a recording plays with sound and seeks (D117) | not tested |
 
 ### Arch Linux with Hyprland
@@ -415,7 +415,7 @@ Hyprland: from the default repos.
 | S4 | The daemon starts through the systemd unit and logs to the journal (`journalctl --user -u pinakin`) | not tested |
 | S5 | Recording 1080p30 uses under 15% of a core (O7) | not tested |
 | S6 | The app opens in the desktop's theme, with the tray icon (Manual M6 check) | not tested |
-| S7 | The window's Capture button leaves the window out of the screenshot; the window stays in the tray, and clicking the notification opens the screenshot (D91, D116) | not tested |
+| S7 | The window's Capture button leaves the window out of the screenshot, and the window comes back (D91) | not tested |
 | S8 | With "Start in the tray" on, the app is in the tray after logging in, without a window | not tested |
 | S9 | The Shortcuts tab's binds work when pasted into the compositor's config | not tested |
 | S10 | An agent's first capture shows the approval notification (Manual M5 check) | not tested |
@@ -424,7 +424,7 @@ Hyprland: from the default repos.
 | S13 | The shipped `portals.conf` example picks a working Screenshot and ScreenCast backend | not tested |
 | S14 | `pinakin-app --select` and its key: the frozen screen shows on the focused monitor; the dragged area is saved and copied, without the overlay in it | not tested |
 | S15 | `pinakin-app --select-record`: the dragged area is recorded; areas under 32×32 are refused in the overlay | not tested |
-| S16 | Esc, right click, Enter and Whole screen do what the bar says; after Esc or a right click the window comes back if it was open | not tested |
+| S16 | Esc, right click, Enter and Whole screen do what the bar says; the window comes back afterwards if it was open, and after an area recording when it stops (D116) | not tested |
 | S17 | Clicking a capture opens it in the window; a recording plays with sound and seeks (D117) | not tested |
 
 ### Arch Linux with COSMIC
@@ -439,7 +439,7 @@ COSMIC: from the default repos.
 | S4 | The daemon starts through the systemd unit and logs to the journal (`journalctl --user -u pinakin`) | not tested |
 | S5 | Recording 1080p30 uses under 15% of a core (O7) | not tested |
 | S6 | The app opens in the desktop's theme, with the tray icon (Manual M6 check) | not tested |
-| S7 | The window's Capture button leaves the window out of the screenshot; the window stays in the tray, and clicking the notification opens the screenshot (D91, D116) | not tested |
+| S7 | The window's Capture button leaves the window out of the screenshot, and the window comes back (D91) | not tested |
 | S8 | With "Start in the tray" on, the app is in the tray after logging in, without a window | not tested |
 | S9 | The Shortcuts tab's binds work when pasted into the compositor's config | not tested |
 | S10 | An agent's first capture shows the approval notification (Manual M5 check) | not tested |
@@ -448,7 +448,7 @@ COSMIC: from the default repos.
 | S13 | The shipped `portals.conf` example picks a working Screenshot and ScreenCast backend | not tested |
 | S14 | `pinakin-app --select` and its key: the frozen screen shows on the focused monitor; the dragged area is saved and copied, without the overlay in it | not tested |
 | S15 | `pinakin-app --select-record`: the dragged area is recorded; areas under 32×32 are refused in the overlay | not tested |
-| S16 | Esc, right click, Enter and Whole screen do what the bar says; after Esc or a right click the window comes back if it was open | not tested |
+| S16 | Esc, right click, Enter and Whole screen do what the bar says; the window comes back afterwards if it was open, and after an area recording when it stops (D116) | not tested |
 | S17 | Clicking a capture opens it in the window; a recording plays with sound and seeks (D117) | not tested |
 
 ### Debian 13
@@ -471,7 +471,7 @@ Hyprland: 0.53.3 from universe.
 | S4 | The daemon starts through the systemd unit and logs to the journal (`journalctl --user -u pinakin`) | not tested |
 | S5 | Recording 1080p30 uses under 15% of a core (O7) | not tested |
 | S6 | The app opens in the desktop's theme, with the tray icon (Manual M6 check) | not tested |
-| S7 | The window's Capture button leaves the window out of the screenshot; the window stays in the tray, and clicking the notification opens the screenshot (D91, D116) | not tested |
+| S7 | The window's Capture button leaves the window out of the screenshot, and the window comes back (D91) | not tested |
 | S8 | With "Start in the tray" on, the app is in the tray after logging in, without a window | not tested |
 | S9 | The Shortcuts tab's binds work when pasted into the compositor's config | not tested |
 | S10 | An agent's first capture shows the approval notification (Manual M5 check) | not tested |
@@ -480,7 +480,7 @@ Hyprland: 0.53.3 from universe.
 | S13 | The shipped `portals.conf` example picks a working Screenshot and ScreenCast backend | not tested |
 | S14 | `pinakin-app --select` and its key: the frozen screen shows on the focused monitor; the dragged area is saved and copied, without the overlay in it | not tested |
 | S15 | `pinakin-app --select-record`: the dragged area is recorded; areas under 32×32 are refused in the overlay | not tested |
-| S16 | Esc, right click, Enter and Whole screen do what the bar says; after Esc or a right click the window comes back if it was open | not tested |
+| S16 | Esc, right click, Enter and Whole screen do what the bar says; the window comes back afterwards if it was open, and after an area recording when it stops (D116) | not tested |
 | S17 | Clicking a capture opens it in the window; a recording plays with sound and seeks (D117) | not tested |
 
 ### Pop!_OS 24.04 with COSMIC
@@ -495,7 +495,7 @@ COSMIC: Pop!_OS's own desktop.
 | S4 | The daemon starts through the systemd unit and logs to the journal (`journalctl --user -u pinakin`) | not tested |
 | S5 | Recording 1080p30 uses under 15% of a core (O7) | not tested |
 | S6 | The app opens in the desktop's theme, with the tray icon (Manual M6 check) | not tested |
-| S7 | The window's Capture button leaves the window out of the screenshot; the window stays in the tray, and clicking the notification opens the screenshot (D91, D116) | not tested |
+| S7 | The window's Capture button leaves the window out of the screenshot, and the window comes back (D91) | not tested |
 | S8 | With "Start in the tray" on, the app is in the tray after logging in, without a window | not tested |
 | S9 | The Shortcuts tab's binds work when pasted into the compositor's config | not tested |
 | S10 | An agent's first capture shows the approval notification (Manual M5 check) | not tested |
@@ -504,5 +504,5 @@ COSMIC: Pop!_OS's own desktop.
 | S13 | The shipped `portals.conf` example picks a working Screenshot and ScreenCast backend | not tested |
 | S14 | `pinakin-app --select` and its key: the frozen screen shows on the focused monitor; the dragged area is saved and copied, without the overlay in it | not tested |
 | S15 | `pinakin-app --select-record`: the dragged area is recorded; areas under 32×32 are refused in the overlay | not tested |
-| S16 | Esc, right click, Enter and Whole screen do what the bar says; after Esc or a right click the window comes back if it was open | not tested |
+| S16 | Esc, right click, Enter and Whole screen do what the bar says; the window comes back afterwards if it was open, and after an area recording when it stops (D116) | not tested |
 | S17 | Clicking a capture opens it in the window; a recording plays with sound and seeks (D117) | not tested |

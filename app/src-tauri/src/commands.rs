@@ -82,19 +82,13 @@ pub async fn screenshot(app: AppHandle, display: Option<String>, region: Option<
 }
 
 /// Takes a screenshot with the window hidden, so it isn't in the picture
-/// (O12, D91). Afterwards the window stays in the tray and a notification
-/// says what was saved (D116). It comes back on errors, or without a tray.
+/// (O12, D91). The window comes back afterwards, also on errors, and a toast
+/// or a notification says what was saved (D116).
 pub async fn take_screenshot(app: &AppHandle, args: ScreenshotArgs) -> Result<Capture> {
     let window = desktop::main_window(app);
-    let tray = keeps_in_tray(app);
-    let capture = async {
-        match daemon(app, Request::Screenshot(args)).await? {
-            Reply::Screenshot(c) => Ok(c),
-            _ => Err(unexpected()),
-        }
-    };
-    let saved =
-        hiding::without_window(window.as_ref(), hiding::SETTLE, capture, |r| r.is_err() || !tray).await?;
+    let reply =
+        hiding::without_window(window.as_ref(), hiding::SETTLE, daemon(app, Request::Screenshot(args)));
+    let Reply::Screenshot(saved) = reply.await? else { return Err(unexpected()) };
     let detail = format!("{} · {}×{}", pinakin_app::contract_home(&saved.path), saved.width, saved.height);
     desktop::announce_saved(app, "Screenshot saved", &detail, &saved.path).await;
     Ok(saved)
@@ -680,10 +674,17 @@ pub async fn select_done(app: AppHandle, display: String, drawn: Option<Area>) -
         Mode::Record => {
             // The overlay mustn't be in the recording, nor the window, unless
             // there is no tray to stop the recording from.
-            finish_selecting(&app, keeps_in_tray(&app), true).await;
+            let tray = keeps_in_tray(&app);
+            let was_open = lock(&app.state::<AppState>().selecting).as_ref().is_some_and(|s| s.restore);
+            finish_selecting(&app, tray, true).await;
             let args = RecordArgs { region, ..RecordArgs::default() };
             match daemon(&app, Request::RecordStart(args)).await {
-                Ok(Reply::RecordingStarted(r)) => Ok(Selected::Record(r)),
+                Ok(Reply::RecordingStarted(r)) => {
+                    // See `live`: the window returns when the recording ends.
+                    live::refresh_status(&app).await;
+                    app.state::<AppState>().return_after_recording.store(tray && was_open, Ordering::Relaxed);
+                    Ok(Selected::Record(r))
+                }
                 Ok(_) => Err(unexpected()),
                 Err(e) => {
                     // Nothing records, so the window may come back.
@@ -708,7 +709,12 @@ pub async fn select_done(app: AppHandle, display: String, drawn: Option<Area>) -
             desktop::announce_saved(&app, "Screenshot saved", &detail, &c.path).await;
         }
         Ok(Selected::Record(_)) => {
-            let detail = "Stop it from the tray, the window, or pinakin toggle.";
+            let returns = app.state::<AppState>().return_after_recording.load(Ordering::Relaxed);
+            let detail = if returns {
+                "Stop it from the tray, or with pinakin toggle. Pinakin's window comes back then."
+            } else {
+                "Stop it from the tray, the window, or pinakin toggle."
+            };
             desktop::announce(&app, "Recording the area", detail).await;
         }
         Err(e) => desktop::announce(&app, "Nothing captured", &e.message).await,
@@ -718,8 +724,7 @@ pub async fn select_done(app: AppHandle, display: String, drawn: Option<Area>) -
 
 /// Has the daemon save the area, copies it to the clipboard while the
 /// overlay still has the keyboard (Wayland lets only a focused app set it),
-/// then closes the overlay. The main window stays in the tray, and a
-/// notification opens the result (D116). The daemon drops the frame on success and on
+/// then closes the overlay. The daemon drops the frame on success and on
 /// failure; only an area too small keeps it, and the overlay.
 async fn save_selection(app: &AppHandle, id: String, display: String, area: Area) -> Result<Selected> {
     let args = SelectSaveArgs { id, display, area };
@@ -738,7 +743,7 @@ async fn save_selection(app: &AppHandle, id: String, display: String, area: Area
     {
         tracing::warn!(error = %e, "couldn't copy the screenshot");
     }
-    finish_selecting(app, saved.is_ok() && keeps_in_tray(app), saved.is_err()).await;
+    finish_selecting(app, false, saved.is_err()).await;
     saved.map(Selected::Shot)
 }
 

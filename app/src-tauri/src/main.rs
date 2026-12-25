@@ -56,6 +56,9 @@ pub struct AppState {
     pub keep_in_tray: AtomicBool,
     /// The drag-to-select overlay, while it is open (D98).
     pub selecting: Mutex<Option<commands::Selecting>>,
+    /// The window was open when an area recording started, so it comes back
+    /// when nothing records any more (D116).
+    pub return_after_recording: AtomicBool,
     /// Held while a selection is being opened.
     pub opening: tokio::sync::Mutex<()>,
     /// The overlay has the frozen frame and is on screen.
@@ -163,6 +166,7 @@ fn main() -> ExitCode {
         theme: Mutex::new(None),
         keep_in_tray: AtomicBool::new(false),
         selecting: Mutex::new(None),
+        return_after_recording: AtomicBool::new(false),
         opening: tokio::sync::Mutex::new(()),
         overlay_ready: Notify::new(),
     };
