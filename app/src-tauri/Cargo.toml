@@ -28,6 +28,8 @@ tauri = { version = "2.13", features = ["tray-icon", "image-png", "protocol-asse
 tauri-plugin-single-instance = "2.5"
 # The same GTK as Tauri, for the clipboard.
 gtk = "0.19"
+# The same web view as Tauri, to let it play recordings (D117).
+webkit2gtk = "3.1"
 tokio.workspace = true
 zbus.workspace = true
 futures-util.workspace = true

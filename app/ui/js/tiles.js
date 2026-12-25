@@ -2,9 +2,10 @@
 // size and source, a menu, and keyboard control of the whole grid.
 
 import { call, fileSrc } from './api.js';
-import { copyImage, copyPath, deleteCapture, openCapture, showInFolder } from './actions.js';
+import { copyImage, copyPath, deleteCapture, openElsewhere, showInFolder } from './actions.js';
 import { icon } from './icons.js';
 import { badge, button, formatBytes, h, openMenu } from './ui.js';
+import { openViewer } from './viewer.js';
 
 // ---------- Thumbnails ----------
 
@@ -86,21 +87,21 @@ export function tile(item) {
   button({
     kind: 'ghost', small: true, iconOnly: true, icon: 'more', label: `More actions for ${item.name}`,
     class: 'btn btn-ghost small icon-only more', tabindex: '-1',
-    onClick: (e) => { e.stopPropagation(); menuFor(item, el, { anchor: e.currentTarget }); },
   }));
   el.item = item;
   return el;
 }
 
 /** The actions on one capture. */
-export function menuFor(item, tileEl, at) {
+export function menuFor(item, tileEl, at, items = [item]) {
   tileEl.classList.add('menu-open');
   const screenshot = item.kind === 'screenshot';
   openMenu([
-    { label: 'Open', icon: 'external', keys: 'Enter', run: () => openCapture(item.path) },
+    { label: 'Open', icon: item.kind === 'recording' ? 'play' : 'gallery', keys: 'Enter', run: () => openViewer(item, items) },
     screenshot ? { label: 'Copy image', icon: 'copy', keys: 'Ctrl+C', run: () => copyImage(item.path) } : null,
     { label: 'Copy path', icon: 'copy', keys: screenshot ? 'Ctrl+Shift+C' : 'Ctrl+C', run: () => copyPath(item.path) },
     { label: 'Show in folder', icon: 'folder', run: () => showInFolder(item.path) },
+    { label: 'Open in another app', icon: 'external', run: () => openElsewhere(item.path) },
     '-',
     { label: 'Delete…', icon: 'trash', keys: 'Del', danger: true, run: () => deleteCapture(item) },
   ].filter(Boolean), { ...at, label: item.name, onClose: () => tileEl.classList.remove('menu-open') });
@@ -109,21 +110,23 @@ export function menuFor(item, tileEl, at) {
 /**
  * Makes `grid` a list of tiles you can walk with the arrow keys: one tile
  * is in the tab order, Enter opens, the Menu key or Shift+F10 shows the
- * actions, Delete deletes, Ctrl+C copies.
+ * actions, Delete deletes, Ctrl+C copies. `items` lists what the viewer
+ * can step through; by default, the tiles.
  */
-export function tileGrid(label) {
+export function tileGrid(label, items) {
   const grid = h('div', {
     class: 'tiles', role: 'list', 'aria-label': label,
     'aria-description': 'Arrow keys move. Enter opens. Shift+F10 shows more actions.',
   });
 
   const tiles = () => [...grid.querySelectorAll('.tile')];
+  const all = items ?? (() => tiles().map((t) => t.item));
   const columns = () => getComputedStyle(grid).gridTemplateColumns.split(' ').filter(Boolean).length || 1;
 
   grid.roving = () => {
-    const all = tiles();
-    if (!all.length) return;
-    if (!all.some((t) => t.tabIndex === 0)) all[0].tabIndex = 0;
+    const list = tiles();
+    if (!list.length) return;
+    if (!list.some((t) => t.tabIndex === 0)) list[0].tabIndex = 0;
   };
 
   grid.addEventListener('focusin', (e) => {
@@ -134,7 +137,9 @@ export function tileGrid(label) {
 
   grid.addEventListener('click', (e) => {
     const t = e.target.closest('.tile');
-    if (t && !e.target.closest('button')) openCapture(t.item.path);
+    if (!t) return;
+    if (e.target.closest('.more')) menuFor(t.item, t, { anchor: e.target.closest('.more') }, all());
+    else openViewer(t.item, all());
   });
 
   grid.addEventListener('contextmenu', (e) => {
@@ -142,15 +147,15 @@ export function tileGrid(label) {
     if (!t) return;
     e.preventDefault();
     t.focus({ preventScroll: true });
-    menuFor(t.item, t, { x: e.clientX, y: e.clientY });
+    menuFor(t.item, t, { x: e.clientX, y: e.clientY }, all());
   });
 
   grid.addEventListener('keydown', (e) => {
     const t = e.target.closest('.tile');
     if (!t || e.target !== t) return;
-    const all = tiles();
-    const i = all.indexOf(t);
-    const move = (j) => { e.preventDefault(); all[Math.max(0, Math.min(all.length - 1, j))]?.focus(); };
+    const list = tiles();
+    const i = list.indexOf(t);
+    const move = (j) => { e.preventDefault(); list[Math.max(0, Math.min(list.length - 1, j))]?.focus(); };
     const ctrl = e.ctrlKey || e.metaKey;
     switch (e.key) {
       case 'ArrowRight': return move(i + 1);
@@ -158,24 +163,24 @@ export function tileGrid(label) {
       case 'ArrowDown': return move(i + columns());
       case 'ArrowUp': return move(i - columns());
       case 'Home': return move(0);
-      case 'End': return move(all.length - 1);
+      case 'End': return move(list.length - 1);
       case 'Enter':
       case ' ':
         e.preventDefault();
-        return openCapture(t.item.path);
+        return openViewer(t.item, all());
       case 'Delete':
         e.preventDefault();
         return deleteCapture(t.item);
       case 'ContextMenu': {
         e.preventDefault();
         const r = t.getBoundingClientRect();
-        return menuFor(t.item, t, { x: r.left + 24, y: r.top + 48 });
+        return menuFor(t.item, t, { x: r.left + 24, y: r.top + 48 }, all());
       }
       case 'F10':
         if (e.shiftKey) {
           e.preventDefault();
           const r = t.getBoundingClientRect();
-          menuFor(t.item, t, { x: r.left + 24, y: r.top + 48 });
+          menuFor(t.item, t, { x: r.left + 24, y: r.top + 48 }, all());
         }
         return undefined;
       case 'c':

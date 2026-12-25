@@ -431,6 +431,15 @@ pub fn detect(
 /// The file Pinakin's niri binds go in, beside `config.kdl`.
 pub const NIRI_FILE: &str = "pinakin.kdl";
 /// The first line of that file, so Pinakin only ever replaces its own.
+/// niri tiles windows unless told otherwise. Floating ones keep the size
+/// they ask for and open in the middle of the screen (D115). The title
+/// leaves out the selection overlay.
+pub const NIRI_WINDOW: &str = r#"window-rule {
+    match app-id="^pinakin-app$" title="^Pinakin$"
+    open-floating true
+}
+"#;
+
 pub const NIRI_HEADER: &str =
     "// Pinakin's keybinds. Pinakin rewrites this file; change keys in Pinakin's Settings.";
 
@@ -478,7 +487,7 @@ pub fn snippet(c: Compositor, binds: &[Bind]) -> String {
         .filter_map(|(_, b)| action(b.id).map(|a| (b, a)));
     match c {
         Compositor::Niri => {
-            let mut out = format!("{NIRI_HEADER}\nbinds {{\n");
+            let mut out = format!("{NIRI_HEADER}\n{NIRI_WINDOW}\nbinds {{\n");
             for (bind, a) in actions {
                 let (mods, key) = split(&bind.keys).unwrap_or_default();
                 let mut combo: Vec<&str> = mods
@@ -557,13 +566,14 @@ mod tests {
                 assert!(example.lines().any(|l| l == line), "config example lacks {line:?}");
             }
         }
+        assert!(niri.contains(NIRI_WINDOW), "config example lacks the window rule");
     }
 
     #[test]
     fn niri_binds_spawn_each_command() {
         assert_eq!(
             snippet(Compositor::Niri, &defaults()),
-            format!("{NIRI_HEADER}\n")
+            format!("{NIRI_HEADER}\n{NIRI_WINDOW}\n")
                 + "binds {\n    Super+Shift+S { spawn \"pinakin-app\" \"--select\"; }\n    \
              Super+Shift+A { spawn \"pinakin\" \"shot\"; }\n    \
              Super+Alt+A { spawn \"pinakin-app\" \"--select-record\"; }\n    \

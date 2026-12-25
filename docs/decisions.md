@@ -719,6 +719,41 @@ The README opens with a 30-second tour of Pinakin. The user chose the length and
 
 **Releases don't carry it.** `.gitattributes` marks `media/` as `export-ignore`. Without that, `git archive` would add 15 MB to every source tarball.
 
+## A smaller window, one capture card and a viewer (asked for on 2026-12-25)
+
+The user asked for six changes to the window: one card for screenshots and recordings, a Settings icon in place of the daemon card, a button that folds the sidebar, a small centred window, captures that open in the app, and a capture that starts at once instead of opening "a window again".
+
+### D115. A 900×600 window with one capture card
+**The card.** Screenshot or Record, then a list with Select area (the default), All displays and each display, then one button. The choice is remembered. While a recording runs, the button in Record is Stop. The key beside it is the one that does the same thing; no key captures a single display, so then there is none.
+
+**The sidebar.** Settings moves to the bottom. The menu button folds the sidebar to its icons, and the choice is remembered. Until it is used, windows narrower than 720 px start folded.
+
+**The daemon card is gone.** What it said when something needed attention (stopped, private mode, recording) is now a banner above every page, with its Start, Turn off or Stop button. It was on Home only. "Daemon running" isn't shown any more, and the version is at the bottom of Settings › General.
+
+**The size.** 900×600, at least 560×420. An app can't place its own window on Wayland, and niri tiles windows by default, so the niri file that Settings › Shortcuts writes gains a window rule with `open-floating true`. niri opens floating windows in the middle of the screen at the size they ask for. People who saved that file before have to save it again. There is no rule for Hyprland or COSMIC, because nobody has tested one there.
+
+### D116. The overlay is made ahead, and the window stays away
+**What was wrong.** Rapid pictures of the screen while selecting (nested niri, a stand-in portal, three selections) showed a blank white window fading in first. The frozen picture replaced it 0.6 to 0.8 s after the key press. It looked like another window opening.
+
+**Now** the overlay's window is made hidden, 2 s after the app starts, and is kept between selections. It loads the frozen frame while hidden and is shown only once the picture can be drawn. In the same test, the picture was fully on screen after about 0.35 to 0.4 s. Its background is black, because the first selection still flashed white.
+
+**The cost** is a second web process: about 97 MB in the same test.
+
+**The picture of the screen** is dropped from the page when the selection ends, as well as by the daemon (D98). If the overlay can't load within 10 s, its window is thrown away, the frame is discarded and the user is told.
+
+**The window doesn't come back after a capture that worked,** which changes D91 and D98. It stays in the tray, and a notification says what was saved. Clicking the notification opens the capture in the viewer, for up to 5 minutes. The window still comes back after a cancel or an error, and always when there is no tray to reach it from.
+
+**What stays.** The 250 ms wait after hiding the window (D91) is still needed, and the overlay is still an ordinary full-screen window that compositors may animate (O22). The `gtk-layer-shell` crate would avoid that, but it is unmaintained and needs GTK bindings older than Tauri's.
+
+### D117. Captures open in the window
+A click on a capture shows it over the whole window, with copy, show in folder, open in another app and delete. The arrow keys step through the others. `xdg-open` is still there as "Open in another app".
+
+**Screenshots** load through the asset protocol. `view_capture` checks the path first (D67) and allows that one file.
+
+**Recordings** play from a `file:` URL. On Linux, WebKit can't play anything from Tauri's asset protocol without a GStreamer plugin. Tauri 2.13 ships one, but loads it only in packages made by its own bundler, and ours aren't (D93). Loading the recording into memory first didn't play in a test, and would limit the length. WebKit gives files only to pages of a "local" scheme, so the app registers `tauri:` as one.
+
+**What that allows.** The content security policy still limits the page: `media-src file:` lets it play files, but not read them or show them as images. The page is Pinakin's own code and loads nothing from the network.
+
 ## Open issues
 
 - **O1. Hyprland is unchecked (R11).** `pinakin shot` has been checked on niri only. The user will check Hyprland after setting up dual boot, around 2026-12-18 to 2026-12-19. Each milestone also needs COSMIC.
@@ -741,7 +776,7 @@ The README opens with a 30-second tour of Pinakin. The user chose the length and
 - **O19. Leap 16.0's niri is 0.1.9, and it has no Hyprland or COSMIC.** The package installs and runs there, but nothing about those compositors on Leap is tested.
 - **O20. Hyprland is not in Fedora's repositories.** Users get it from a COPR; Pinakin's packages don't depend on any compositor, so this only affects the release checklist.
 - **O21. Drag-to-select (D98) is barely checked on screen.** Only niri ran it, on one monitor at scale 1: the first version with a drag and a recording, the daemon-owned one with Esc and a drag (D98). Two monitors, fractional scales, the refusal on mixed scales (O3), Hyprland and COSMIC are unchecked, as are Enter, the right click, the buttons, the size messages and record mode in the daemon-owned version. See S14 to S16 in the release checklist.
-- **O22. The overlay is a normal full-screen window, not a layer-shell surface.** A compositor may animate it, or show it on the wrong monitor, if the focused output isn't the one the pointer is on. It's always on top only as far as the compositor honours that for a fullscreen toplevel.
+- **O22. The overlay is a normal full-screen window, not a layer-shell surface.** *Partly addressed by D116: it no longer opens blank.* A compositor may animate it, or show it on the wrong monitor, if the focused output isn't the one the pointer is on. It's always on top only as far as the compositor honours that for a fullscreen toplevel.
 - **O14. The Figma mock has one stale screen.** In "Home · light", the capture tiles still use dark colors. The app is right; only the mock needs fixing once the Figma plan allows edits.
 - **O23.** *Closed by D107.*
 - **O24. The release workflow hasn't run on a tag.** Dry runs cover everything up to the release files (D100), but the `attest` and `release` jobs run only on a tag, so they first run on the first real one. Check the draft before publishing it (`docs/releasing.md`).

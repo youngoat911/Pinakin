@@ -3,7 +3,7 @@
 // Rust on release. Esc or a right click cancels; Enter takes the whole
 // monitor.
 
-import { call, errorText, fileSrc } from './api.js';
+import { call, errorCode, errorText, fileSrc, on } from './api.js';
 
 const MIN_RECORDING = 32; // pinakin_app::select::MIN_RECORDING
 const MIN_SHOT = 4; // pinakin_daemon::select::MIN_SELECTION
@@ -40,14 +40,29 @@ async function load() {
   try {
     view = await call('select_view');
   } catch (e) {
-    // Nothing to select from: the flow ended elsewhere.
-    await call('select_cancel').catch(() => {});
+    // This page waits, hidden, for the next selection (D116).
+    if (errorCode(e) !== 'not_selecting') await call('select_cancel').catch(() => {});
     return;
   }
   document.body.classList.toggle('record', view.mode === 'record');
   hint.textContent = view.mode === 'record' ? 'Drag to select an area to record' : 'Drag to select an area';
-  if (!frozen.src) frozen.src = fileSrc(view.path);
   layout();
+  if (!frozen.src) {
+    frozen.src = fileSrc(view.path);
+    // Show the overlay only with the picture in it.
+    await frozen.decode().catch(() => {});
+    await call('select_ready').catch(() => {});
+  }
+}
+
+/** Forgets the last selection, and its picture of the screen. */
+function reset() {
+  view = null;
+  drag = null;
+  frozen.removeAttribute('src');
+  hint.classList.remove('error');
+  setBusy(false);
+  paint();
 }
 
 /** The drawn rectangle in CSS pixels, with a positive size. */
@@ -190,5 +205,9 @@ document.getElementById('cancel').addEventListener('click', cancel);
 
 // Going full screen, or moving to another monitor, resizes the window.
 window.addEventListener('resize', () => load());
+window.addEventListener('focus', () => load());
 
+// The page outlives a selection: Rust hides its window in between.
+await on('select-end', reset);
+await on('select-begin', () => { reset(); load(); });
 load();

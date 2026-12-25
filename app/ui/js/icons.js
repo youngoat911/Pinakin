@@ -2,6 +2,9 @@
 
 const PATHS = {
   logo: '<path d="M7 3c7.5 3 7.5 15 0 18"/><path d="M7 3v18"/><path d="M3 12h17"/><path d="m17 9 3 3-3 3"/>',
+  menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+  back: '<path d="m15 18-6-6 6-6"/>',
+  next: '<path d="m9 18 6-6-6-6"/>',
   home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"/>',
   gallery: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/>',
   activity: '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',

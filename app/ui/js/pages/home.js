@@ -1,30 +1,13 @@
-// Home: what is happening now, the three capture actions, private mode,
-// and the newest captures.
+// Home: the capture card, private mode, and the newest captures.
 
 import { call } from '../api.js';
 import { icon } from '../icons.js';
-import { selectArea, setPrivate, startDaemon, stopRecording, startRecording, takeScreenshot } from '../actions.js';
-import { recall, recordingElapsed, remember, state, subscribe } from '../store.js';
+import { selectArea, setPrivate, startRecording, stopRecording, takeScreenshot } from '../actions.js';
+import { recall, remember, state, subscribe } from '../store.js';
 import { tile, tileGrid } from '../tiles.js';
 import {
-  busy, button, fill, formatDuration, h, iconBox, kbd, keepFocus, pageHead, sectionHead, select,
+  busy, button, chipGroup, fill, h, kbd, keepFocus, pageHead, sectionHead, select,
 } from '../ui.js';
-
-/** ` for claude-code` when an agent asked; nothing when you did. */
-const forWhom = (client) => (client?.kind === 'agent' ? ` for ${client.name}` : '');
-
-function displayOptions(first) {
-  return [
-    { value: '', label: first },
-    ...state.displays.map((d) => ({ value: d.name, label: `${d.name} · ${d.logical.width}×${d.logical.height}` })),
-  ];
-}
-
-/** The remembered display, if it still exists. */
-function chosenDisplay(key) {
-  const name = recall(key, '');
-  return state.displays.some((d) => d.name === name) ? name : '';
-}
 
 export function mount(root) {
   const stops = [];
@@ -47,139 +30,60 @@ export function mount(root) {
 
   root.append(pageHead('Home', 'Capture your screen, and see what agents capture.', privateToggle));
 
-  // ---------- What is happening now ----------
-
-  const bannerHost = h('div', { hidden: true });
-  root.append(bannerHost);
-  let bannerKey = null;
-  const live = { timer: null, title: null, caption: null };
-
-  function bannerState() {
-    const s = state.status;
-    const rec = s.recordings[0];
-    if (!s.running) return { key: 'stopped' };
-    if (s.private_mode) return { key: 'private' };
-    if (rec) return { key: `rec:${rec.id}`, rec, act: s.active.find((a) => a.kind === 'recording') };
-    const shot = s.active.find((a) => a.kind === 'screenshot');
-    if (shot) return { key: 'shot', act: shot };
-    return { key: 'idle' };
-  }
-
-  function recordingText(b) {
-    return `Recording ${b.act ? b.act.target : 'a display'}${forWhom(b.act?.client)}`;
-  }
-
-  function recordingCaption(b) {
-    const startedAt = new Date(Date.now() - recordingElapsed() * 1000)
-      .toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
-    const s = state.settings;
-    const folder = s && String(b.rec.path).startsWith(s.video_dir_path) ? s.video_dir : String(b.rec.path).replace(/\/[^/]*$/, '');
-    return `Started ${startedAt} · ${b.rec.fps} fps · saving to ${folder}`;
-  }
-
-  function renderBanner() {
-    const b = bannerState();
-    if (b.key === bannerKey) {
-      if (live.timer) live.timer.textContent = formatDuration(recordingElapsed());
-      if (b.rec && live.title) live.title.textContent = recordingText(b);
-      if (b.act && b.key === 'shot' && live.title) live.title.textContent = `Taking a screenshot of ${b.act.target}${forWhom(b.act.client)}`;
-      return;
-    }
-    bannerKey = b.key;
-    live.timer = null;
-    live.title = h('div', { class: 'strong' });
-    live.caption = h('div', { class: 'caption' });
-    let tone = '';
-    let dot = '';
-    let action = null;
-    if (b.key === 'stopped') {
-      live.title.textContent = 'The Pinakin daemon isn’t running';
-      live.caption.textContent = 'It starts by itself when you or an agent capture.';
-      tone = 'warning';
-      dot = 'warning';
-      action = button({ kind: 'secondary', icon: 'power', label: 'Start daemon', dataset: { key: 'banner-action' }, onClick: (e) => busy(e.currentTarget, startDaemon) });
-    } else if (b.key === 'private') {
-      live.title.textContent = 'Private mode is on';
-      live.caption.textContent = 'Keybinds, the CLI and agents can’t capture until you turn it off.';
-      tone = 'private';
-      dot = 'private';
-      action = button({ kind: 'secondary', label: 'Turn off', dataset: { key: 'banner-action' }, onClick: (e) => busy(e.currentTarget, () => setPrivate(false).catch(() => {})) });
-    } else if (b.rec) {
-      live.title.textContent = recordingText(b);
-      live.caption.textContent = recordingCaption(b);
-      live.timer = h('span', { class: 'timer', 'aria-hidden': 'true', text: formatDuration(recordingElapsed()) });
-      tone = 'rec';
-      dot = 'rec';
-      action = button({ kind: 'secondary', icon: 'stop', label: 'Stop', dataset: { key: 'banner-action' }, onClick: (e) => busy(e.currentTarget, () => stopRecording(b.rec.id), 'Saving…') });
-    } else if (b.key === 'shot') {
-      live.title.textContent = `Taking a screenshot of ${b.act.target}${forWhom(b.act.client)}`;
-      live.caption.textContent = 'Answer the dialog if one is open.';
-      dot = 'success';
-    }
-    bannerHost.hidden = b.key === 'idle';
-    keepFocus(bannerHost, () => fill(bannerHost, b.key === 'idle' ? null : h('div', { class: `banner ${tone}`, role: 'status' },
-      h('span', { class: `dot big ${dot}` }),
-      h('div', { class: 'stack' }, live.title, live.caption),
-      live.timer, action)));
-  }
-
   // ---------- Capture ----------
 
-  const shotKeys = h('span', { style: 'display: contents' });
-  const recKeys = h('span', { style: 'display: contents' });
-  const shotCaption = h('p', { class: 'caption' });
-  const recCaption = h('p', { class: 'caption' });
-  const shotSelectHost = h('span', { class: 'select-host', style: 'display: contents' });
-  const recSelectHost = h('span', { style: 'display: contents' });
-
-  const shotButton = button({
-    kind: 'primary', icon: 'camera', label: 'Capture',
-    onClick: (e) => busy(e.currentTarget, () => takeScreenshot({ display: chosenDisplay('shotDisplay') || null }), 'Capturing…'),
-  });
-
-  // Drag-to-select, like the Snipping Tool (D98).
-  const areaKeys = h('span', { style: 'display: contents' });
-  const areaButtons = h('div', { class: 'controls' },
-    button({
-      kind: 'secondary', icon: 'record', label: 'Record area',
-      onClick: (e) => busy(e.currentTarget, () => selectArea('record'), 'Selecting…'),
-    }),
-    button({
-      kind: 'primary', icon: 'region', label: 'Select area',
-      onClick: (e) => busy(e.currentTarget, () => selectArea('shot'), 'Selecting…'),
-    }));
-
-  const recButtonHost = h('span', { style: 'display: contents' });
-
-  function card(iconName, tone, title, caption, keys, ...rest) {
-    return h('section', { class: 'action', 'aria-label': title },
-      h('div', { class: 'top' }, iconBox(iconName, tone), keys),
-      h('div', { class: 'stack' }, h('h2', { text: title }), caption),
-      ...rest);
+  // One card for everything (D115): what to make, then what of.
+  let mode = recall('captureMode', 'shot') === 'record' ? 'record' : 'shot';
+  /** `area`, `''` for every display (or the portal's choice), or a display. */
+  function target() {
+    const t = recall('captureTarget', 'area');
+    return t === 'area' || state.displays.some((d) => d.name === t) ? t : '';
   }
 
-  const actions = h('div', { class: 'actions' },
-    card('camera', '', 'Screenshot', shotCaption, shotKeys,
-      h('div', { class: 'controls' }, shotSelectHost, shotButton)),
-    card('region', '', 'Area', h('p', { class: 'caption', text: 'Drag a rectangle on the screen. Esc cancels.' }), areaKeys,
-      areaButtons),
-    card('record', 'rec', 'Record', recCaption, recKeys,
-      h('div', { class: 'controls' }, recSelectHost, recButtonHost)));
+  const keysHost = h('span', { class: 'keys-host' });
+  const caption = h('p', { class: 'caption' });
+  const targetHost = h('span', { style: 'display: contents' });
+  const buttonHost = h('span', { style: 'display: contents' });
 
-  root.append(h('section', { class: 'section' }, sectionHead('Capture'), actions));
+  const modes = chipGroup({
+    label: 'What to capture',
+    value: mode,
+    options: [{ value: 'shot', label: 'Screenshot' }, { value: 'record', label: 'Record' }],
+    onChange: (v) => { mode = v; remember('captureMode', v); renderCard(); },
+  });
+  modes.classList.add('segmented');
+
+  const card = h('section', { class: 'capture', 'aria-label': 'Capture' },
+    h('div', { class: 'top' }, modes, keysHost),
+    h('div', { class: 'controls' }, targetHost, buttonHost),
+    caption);
+  root.append(card);
+
+  function capture(btn) {
+    const t = target();
+    if (t === 'area') return busy(btn, () => selectArea(mode), 'Selecting…');
+    if (mode === 'record') return busy(btn, () => startRecording({ display: t || null }), 'Starting…');
+    return busy(btn, () => takeScreenshot({ display: t || null }), 'Capturing…');
+  }
 
   // The key chip shows what the compositor really binds. On niri, which
   // Pinakin can read, an unbound action links to the setup instead.
   let binds = null;
-  function keysFor(host, id) {
+  function renderKeys() {
+    const t = target();
+    let id = null;
+    if (t === 'area') id = mode === 'record' ? 'select_record' : 'select';
+    else if (t === '') id = mode === 'record' ? 'record' : 'screenshot';
     const b = binds?.binds.find((x) => x.id === id);
-    if (!binds?.niri) {
+    if (!id) {
+      fill(keysHost); // No key captures one display.
+    } else if (!binds?.niri) {
       const keys = state.settings?.hotkeys?.[id];
-      fill(host, keys ? kbd(keys) : null);
+      fill(keysHost, keys ? kbd(keys) : null);
     } else if (b?.bound) {
-      fill(host, h('kbd', { text: b.bound.replace(/^Mod\+/, 'Super+'), title: 'Bound in your niri config' }));
+      fill(keysHost, h('kbd', { text: b.bound.replace(/^Mod\+/, 'Super+'), title: 'Bound in your niri config' }));
     } else {
-      fill(host, h('a', { class: 'kbd-link', href: '#settings/shortcuts', text: 'Add shortcut', title: 'Set up a key for this in niri' }));
+      fill(keysHost, h('a', { class: 'kbd-link', href: '#settings/shortcuts', text: 'Add shortcut', title: 'Set up a key for this in niri' }));
     }
   }
   async function loadBinds() {
@@ -188,52 +92,68 @@ export function mount(root) {
     } catch {
       binds = null;
     }
-    keysFor(shotKeys, 'screenshot');
-    keysFor(areaKeys, 'select');
-    keysFor(recKeys, 'record');
+    renderKeys();
   }
 
-  function renderSettings() {
+  function renderCaption() {
     const s = state.settings;
-    loadBinds();
-    shotCaption.textContent = `Saves one display, or all of them, as ${(s?.screenshot_format ?? 'png').toUpperCase()}.`;
-    recCaption.textContent = `MP4 at ${s?.fps ?? 30} fps. Stops when you press it again.`;
+    const area = target() === 'area';
+    if (mode === 'record') {
+      caption.textContent = `${area ? 'Drag a rectangle to record it' : 'Records one screen'} as MP4 at ${s?.fps ?? 30} fps.`;
+    } else {
+      const format = (s?.screenshot_format ?? 'png').toUpperCase();
+      caption.textContent = area
+        ? `The screen freezes. Drag a rectangle to save it as ${format} and copy it. Esc cancels.`
+        : `Saved as ${format}. Pinakin hides first, so it isn’t in the picture.`;
+    }
   }
 
-  function renderDisplays() {
-    keepFocus(actions, () => {
-      fill(shotSelectHost, select({
-        key: 'shot-display', label: 'Display to capture', value: chosenDisplay('shotDisplay'),
-        options: displayOptions('All displays'), onChange: (v) => remember('shotDisplay', v),
-      }));
-      fill(recSelectHost, select({
-        key: 'rec-display', label: 'Display to record', value: chosenDisplay('recDisplay'),
-        options: displayOptions('Choose in the dialog'), onChange: (v) => remember('recDisplay', v),
-      }));
-    });
+  let shown = null;
+  /** The main button, rebuilt only when it changes, so a busy one stays. */
+  function renderButton() {
+    const rec = mode === 'record' ? state.status.recordings[0] : null;
+    const key = `${mode}:${rec?.id ?? ''}`;
+    if (shown === key) return;
+    shown = key;
+    const props = { dataset: { key: 'capture' } };
+    keepFocus(card, () => fill(buttonHost, rec
+      ? button({ ...props, kind: 'danger', icon: 'stop', label: 'Stop', onClick: (e) => busy(e.currentTarget, () => stopRecording(rec.id), 'Saving…') })
+      : button({
+        ...props, kind: 'primary',
+        icon: mode === 'record' ? 'record' : 'camera', label: mode === 'record' ? 'Record' : 'Capture',
+        onClick: (e) => capture(e.currentTarget),
+      })));
   }
 
-  let recShown = null;
-  function renderRecordButton() {
-    const rec = state.status.recordings[0];
-    const id = rec?.id ?? '';
-    if (recShown === id) return;
-    recShown = id;
-    keepFocus(actions, () => fill(recButtonHost, rec
-      ? button({ kind: 'danger', icon: 'stop', label: 'Stop', dataset: { key: 'rec-button' }, onClick: (e) => busy(e.currentTarget, () => stopRecording(rec.id), 'Saving…') })
-      : button({ kind: 'secondary', icon: 'record', label: 'Start', dataset: { key: 'rec-button' }, onClick: (e) => busy(e.currentTarget, () => startRecording({ display: chosenDisplay('recDisplay') || null }), 'Starting…') })));
+  function renderTarget() {
+    keepFocus(card, () => fill(targetHost, select({
+      key: 'target', label: mode === 'record' ? 'What to record' : 'What to capture', value: target(),
+      options: [
+        { value: 'area', label: 'Select area' },
+        { value: '', label: mode === 'record' ? 'Choose in the dialog' : 'All displays' },
+        ...state.displays.map((d) => ({ value: d.name, label: `${d.name} · ${d.logical.width}×${d.logical.height}` })),
+      ],
+      onChange: (v) => { remember('captureTarget', v); renderKeys(); renderCaption(); },
+    })));
+  }
+
+  function renderCard() {
+    renderTarget();
+    renderButton();
+    renderKeys();
+    renderCaption();
   }
 
   function renderPrivate() {
     const on = state.status.private_mode;
     privateToggle.setAttribute('aria-checked', String(on));
-    actions.classList.toggle('disabled', on);
-    actions.inert = on;
+    card.classList.toggle('disabled', on);
+    card.inert = on;
   }
 
   // ---------- Recent captures ----------
 
-  const recent = tileGrid('Recent captures');
+  const recent = tileGrid('Recent captures', () => state.captures);
   const recentEmpty = h('div', { class: 'empty', hidden: true },
     icon('gallery'), h('h2', { text: 'No captures yet' }),
     h('p', { text: 'Take a screenshot above, or use your keybind. Agents’ captures show up here too.' }));
@@ -259,12 +179,13 @@ export function mount(root) {
 
   // ---------- Wiring ----------
 
-  const onStatus = () => { renderBanner(); renderRecordButton(); renderPrivate(); };
-  stops.push(subscribe('status', onStatus), subscribe('tick', renderBanner), subscribe('settings', renderSettings),
-    subscribe('displays', renderDisplays), subscribe('captures', renderRecent));
-  onStatus();
-  renderSettings();
-  renderDisplays();
+  const onStatus = () => { renderButton(); renderPrivate(); };
+  const onSettings = () => { renderCaption(); loadBinds(); };
+  stops.push(subscribe('status', onStatus), subscribe('settings', onSettings),
+    subscribe('displays', renderCard), subscribe('captures', renderRecent));
+  renderCard();
+  renderPrivate();
+  loadBinds();
   renderRecent();
 
   return () => {

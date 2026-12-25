@@ -3,7 +3,7 @@
 
 import { call } from './api.js';
 import { confirmDialog, copyText, formatBytes, formatDuration, showError, toast } from './ui.js';
-import { loadCaptures, refreshStatus, setStatus, state } from './store.js';
+import { emit, loadCaptures, refreshStatus, setStatus, state } from './store.js';
 
 const baseName = (path) => String(path).split('/').pop();
 
@@ -16,17 +16,24 @@ export async function startDaemon() {
   }
 }
 
+/** Shows a saved capture in the window's own viewer. */
+export const view = (path) => emit('view', path);
+
+/** The buttons under "saved" messages. */
+export function savedActions(path) {
+  return [
+    { label: 'Open', icon: 'gallery', run: () => view(path) },
+    /\.mp4$/.test(path)
+      ? { label: 'Show in folder', icon: 'folder', run: () => showInFolder(path) }
+      : { label: 'Copy image', icon: 'copy', run: () => copyImage(path) },
+  ];
+}
+
+/** Rust announces the result, since this window hides for the capture and
+ *  stays hidden after it (D116). */
 export async function takeScreenshot({ display = null, region = null } = {}) {
   try {
-    const shot = await call('screenshot', { display, region });
-    toast('Screenshot saved', {
-      detail: `${baseName(shot.path)} · ${shot.width}×${shot.height}`,
-      actions: [
-        { label: 'Open', icon: 'external', run: () => openCapture(shot.path) },
-        { label: 'Copy image', icon: 'copy', run: () => copyImage(shot.path) },
-      ],
-    });
-    loadCaptures();
+    await call('screenshot', { display, region });
   } catch (e) {
     showError(e, 'No screenshot taken');
   }
@@ -68,10 +75,7 @@ export async function stopRecording(id = null) {
     const saved = await call('record_stop', { id });
     toast('Recording saved', {
       detail: `${baseName(saved.path)} · ${formatDuration(saved.duration_secs)} · ${formatBytes(saved.size_bytes)}`,
-      actions: [
-        { label: 'Open', icon: 'external', run: () => openCapture(saved.path) },
-        { label: 'Show in folder', icon: 'folder', run: () => showInFolder(saved.path) },
-      ],
+      actions: savedActions(saved.path),
     });
     loadCaptures();
   } catch (e) {
@@ -96,7 +100,8 @@ export async function setPrivate(on) {
   }
 }
 
-export async function openCapture(path) {
+/** Opens a capture in the desktop's default app. */
+export async function openElsewhere(path) {
   try {
     await call('open_capture', { path });
   } catch (e) {
