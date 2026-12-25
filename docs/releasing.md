@@ -1,3 +1,4 @@
+
 # Releasing Pinakin
 
 A release starts with a tag. Pushing a tag such as `v0.1.0` runs
@@ -44,6 +45,7 @@ refuses a tag that doesn't match:
 | `packaging/rpm/pinakin.spec` | `Version:`, and a new entry at the top of `%changelog`, ending in `- VERSION-1` |
 | `packaging/arch/PKGBUILD` | `pkgver=` |
 | `packaging/release/notes.md` | "Changes in this release", and "Known limits" against [release-checklist.md](release-checklist.md) |
+| `CHANGELOG.md` | a new entry at the top, under a heading with the version and date |
 | `README.md` | the version in the status line and in every install command; the links work once the release is published |
 
 Keep `Release: 1` in the spec and `pkgrel=1` in the PKGBUILD; the .deb's
