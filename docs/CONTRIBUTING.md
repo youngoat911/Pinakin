@@ -135,6 +135,3 @@ If you find a way for an agent or another program to capture the screen without 
 ## License
 
 By contributing, you agree that your contribution is licensed under the project's licence, `MIT OR Apache-2.0`, as described in [LICENSE-MIT](../LICENSE-MIT) and [LICENSE-APACHE](../LICENSE-APACHE).
-
-##  and where the private mode and agent approval checks live.
-
