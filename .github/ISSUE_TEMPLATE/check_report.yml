@@ -72,14 +72,14 @@ body:
     id: encoder
     attributes:
       label: Encoder
-      description: "Run `journalctl --user -u pinakin | grep encoder` and paste the lines it prints."
+      description: "Make a recording first, then run `journalctl --user -u pinakin | grep encoder` and paste the lines it prints. If it prints nothing, stop the daemon, run `pinakin daemon --verbose`, record again and paste the encoder line."
     validations:
       required: true
   - type: textarea
     id: checklist
     attributes:
       label: Release checklist results
-      description: "Work through the rows in [docs/release-checklist.md](https://github.com/youngoat911/Pinakin/blob/main/docs/release-checklist.md) (S1 to S17) and give one line per row, such as `S1: pass`, `S2: fail, what happened` or `S3: not tested`."
+      description: "Work through the rows in [docs/release-checklist.md](https://github.com/youngoat911/Pinakin/blob/main/docs/release-checklist.md) for your version. The 0.1.0 checklist ends at S16, so mark any rows your version does not have as not tested."
       placeholder: |
         S1: pass
         S2: fail, what happened
