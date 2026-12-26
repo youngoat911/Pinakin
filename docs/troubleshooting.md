@@ -25,6 +25,21 @@ Find the error code you saw, then try the fix in that row. Codes come from `crat
 | `version_mismatch` | The client and daemon speak different protocol versions. | Update both to the same release, then restart the daemon. |
 | `daemon_unavailable` | The client could not reach the daemon at all. | Check that the daemon is running, then restart it if it is not. |
 
+## Agent (MCP) errors
+
+Agent tool calls can also fail with the codes below. The full table, with retry guidance, is in [mcp.md](mcp.md).
+
+| Code | What it means | What to do |
+| --- | --- | --- |
+| `scope_denied` | The granted scopes do not allow the call. | Grant the scope the call needs, then retry. |
+| `busy` | A capture is already in progress. | Wait for it to finish, then retry. |
+| `not_found` | The capture, recording, frame or file does not exist. | Check the id or path. |
+| `invalid_input` | The request itself was not valid. | Fix the arguments, then retry. |
+| `timed_out` | The operation timed out. | Retry. |
+| `permission_denied` | The user denied the action, or the system blocked it. | Ask the user, or check permissions. |
+| `unsupported` | The compositor does not support the operation. | See [compositors.md](compositors.md). |
+| `internal` | Something failed inside Pinakin. | Run `pinakin doctor` and open an issue. |
+
 ## Still stuck
 
 Run `pinakin doctor` and include its output in a [check report](https://github.com/youngoat911/Pinakin/issues/new/choose), with your distro, compositor, and the error code you saw. Remove anything personal from pasted output first.
