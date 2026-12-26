@@ -2,7 +2,3 @@
 # Add a line here when CI flags a compositor, crate or protocol name.
 [default.extend-words]
 PN = "PN"
-
-
-
-
