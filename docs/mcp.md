@@ -55,6 +55,65 @@ client's own documentation.
 - Errors come back as JSON with a code, such as
   `{"error": {"code": "scope_denied", "message": "..."}}`.
 
+## Example arguments and results
+
+Paths are shortened to `~/...` here. Image results also carry the image
+itself; only the text part is shown.
+
+`list_displays` takes no arguments (`{}`) and returns a JSON object:
+
+```json
+{"displays": [{"name": "DP-1", "x": 0, "y": 0, "width": 1920, "height": 1080, "scale": 1.0}]}
+```
+
+`screenshot` with arguments `{"display": "DP-1"}` returns the image and:
+
+```json
+{"id": "pinakin-2026-01-01_12-00-00", "path": "~/Pictures/Pinakin/pinakin-2026-01-01_12-00-00.png", "width": 1920, "height": 1080, "sent_width": 1920, "sent_height": 1080}
+```
+
+`record_start` with arguments `{"display": "DP-1", "fps": 30}` returns:
+
+```json
+{"id": "pinakin-2026-01-01_12-00-00", "path": "~/Videos/Pinakin/pinakin-2026-01-01_12-00-00.mp4", "fps": 30}
+```
+
+`record_status` takes no arguments (`{}`) and returns the active
+recordings:
+
+```json
+{"recordings": [{"id": "pinakin-2026-01-01_12-00-00", "path": "~/Videos/Pinakin/pinakin-2026-01-01_12-00-00.mp4", "fps": 30, "elapsed_secs": 12.5}]}
+```
+
+`record_stop` with arguments `{"id": "pinakin-2026-01-01_12-00-00"}`
+returns:
+
+```json
+{"id": "pinakin-2026-01-01_12-00-00", "path": "~/Videos/Pinakin/pinakin-2026-01-01_12-00-00.mp4", "duration_secs": 12.5, "size_bytes": 1048576}
+```
+
+`latest_screenshots` with arguments `{"n": 2}` returns each screenshot
+as an image, with a text block like this before each one:
+
+```json
+{"id": "pinakin-2026-01-01_12-00-00", "path": "~/Pictures/Pinakin/pinakin-2026-01-01_12-00-00.png", "modified": "2026-01-01T12:00:00+00:00", "width": 1920, "height": 1080}
+```
+
+`list_captures` with arguments `{"limit": 20}` returns:
+
+```json
+{"captures": [{"id": "pinakin-2026-01-01_12-00-00", "kind": "screenshot", "path": "~/Pictures/Pinakin/pinakin-2026-01-01_12-00-00.png", "size_bytes": 524288, "modified": "2026-01-01T12:00:00+00:00", "width": 1920, "height": 1080}, {"id": "pinakin-2026-01-01_11-59-00", "kind": "recording", "path": "~/Videos/Pinakin/pinakin-2026-01-01_11-59-00.mp4", "size_bytes": 1048576, "modified": "2026-01-01T11:59:00+00:00", "width": null, "height": null}]}
+```
+
+`extract_frames` with arguments
+`{"path": "~/Videos/Pinakin/pinakin-2026-01-01_12-00-00.mp4", "timestamps": [1.0, 5.0]}`
+returns each frame as an image, with a text block like this before each
+one:
+
+```json
+{"timestamp_secs": 1.0, "width": 1920, "height": 1080}
+```
+
 ## What the agent meets
 
 | Code | Meaning | What to do |
