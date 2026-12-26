@@ -55,6 +55,54 @@ client's own documentation.
 - Errors come back as JSON with a code, such as
   `{"error": {"code": "scope_denied", "message": "..."}}`.
 
+## Example results
+
+Paths are shortened to `~/...` here. Image results also carry the image itself; only the text part is shown.
+
+`list_displays` returns a JSON array:
+
+```json
+[{"name": "eDP-1", "x": 0, "y": 0, "width": 1920, "height": 1080, "scale": 1.0, "primary": true}]
+```
+
+`screenshot` returns the image, plus text like:
+
+```json
+{"path": "~/Pictures/Screenshots/pinakin-20260101-120000.png", "width": 1920, "height": 1080, "bytes": 248113}
+```
+
+`record_start` returns the recording id:
+
+```json
+{"id": "rec-1", "path": "~/Videos/Pinakin/pinakin-20260101-120000.mp4"}
+```
+
+`record_stop` returns the finished file:
+
+```json
+{"path": "~/Videos/Pinakin/pinakin-20260101-120000.mp4", "bytes": 1048576, "duration_ms": 12500}
+```
+
+`record_status` lists active recordings, or an empty list when none are running:
+
+```json
+{"recordings": [{"id": "rec-1", "path": "~/Videos/Pinakin/pinakin-20260101-120000.mp4", "elapsed_ms": 8300}]}
+```
+
+`latest_screenshots` returns one image per screenshot, each with text like the `screenshot` result above.
+
+`list_captures` returns recent captures, newest first:
+
+```json
+{"captures": [{"id": "pinakin-20260101-120000", "kind": "screenshot", "path": "~/Pictures/Screenshots/pinakin-20260101-120000.png", "bytes": 248113, "modified_unix": 1767225600, "width": 1920, "height": 1080}]}
+```
+
+`extract_frames` returns one image per requested time, each labelled with its time:
+
+```json
+{"path": "~/Videos/Pinakin/pinakin-20260101-120000.mp4", "t_ms": 5000}
+```
+
 ## What the agent meets
 
 | Code | Meaning | What to do |
