@@ -37,7 +37,7 @@ Screenshot capture is Linux only at present. On other platforms the daemon retur
 ## A recording, end to end
 
 1. A client asks the daemon to start a recording. The same private mode and agent approval checks run first.
-2. On Linux, core opens an xdg-desktop-portal ScreenCast session. The portal share dialog asks which screen or window to share before the first recording, and a restore token can let later recordings reuse that choice.
+2. On Linux, core opens an xdg-desktop-portal ScreenCast session. The portal share dialog asks which monitor (recordings can only share a monitor, not a window) to share before the first recording, and a restore token can let later recordings reuse that choice.
 3. Core reads frames from the PipeWire stream the portal provides and encodes them as they arrive. The frame rate must be between 1 and 120 frames per second.
 4. A client asks the daemon to stop, or private mode is switched on, which stops and saves a running recording. There is no separate recording time limit in the daemon.
 5. The finished file is saved in the configured recording folder, by default `~/Videos/Pinakin/`, and the daemon returns its path. The audit log records the start and stop.
@@ -49,7 +49,7 @@ Recording is Linux only at present, because it depends on the ScreenCast portal 
 The checks live in the daemon, in `crates/daemon/src/consent.rs`, so every client that goes through the daemon gets the same answer:
 
 - **Private mode** is checked first. While it is on, every agent request fails with `private_mode`, including listing captures. Your own screenshots and recordings are refused too, and switching it on stops and saves a running recording. Agents cannot switch private mode off. See [D54](decisions.md#d54-private-mode) and [privacy.md](privacy.md).
-- **Agent approval** applies to agent clients. Depending on the configured approval mode and the scope allowed for that client, the daemon can refuse agent captures, allow them, ask once and remember the answer for that client name, or ask every time. Remembered approvals are stored in the state folder. The CLI and the desktop app identify as the user, so agent approval does not apply to them.
-- **The audit log** is written by the daemon, whichever client asked. It records capture and recording activity, not image or video content.
+- **Agent approval** applies to agent clients. Depending on the configured approval mode, the daemon can refuse agent captures, allow them, ask once and remember the answer, or ask every time. There is no per-client scope: agents must pass a display or region unless `agent_full_display` is on. Remembered approvals are stored in the state folder. The CLI and the desktop app identify as the user, so agent approval does not apply to them.
+- **The audit log** is written by the daemon, whichever client asked. It records every request except the user's own status checks, not image or video content.
 
-These checks are a guardrail, not a security boundary. Client names are self reported, and a program running as you can call the CLI, edit the config, or talk to the daemon socket directly and say it is the user. [privacy.md](privacy.md) explains that limit in full. The portal is still a real boundary for the screen itself: even the daemon only sees the screen through xdg-desktop-portal, so your compositor knows about each capture and the share dialog asks before the first recording.
+These checks are a guardrail, not a security boundary. Client names are self reported, and a program running as you can call the CLI, edit the config, or talk to the daemon socket directly and say it is the user. [privacy.md](privacy.md) explains that limit in full. For the screen itself: even the daemon only sees the screen through xdg-desktop-portal, so your compositor knows about each capture and the share dialog asks before the first recording.
