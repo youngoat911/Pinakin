@@ -61,3 +61,5 @@ audit_log_days     = 30           # 0 keeps the audit log forever
 ```
 
 The daemon reads the file on every request, so changes apply without a restart. Private mode itself is switched at runtime with `pinakin private`. What each privacy setting does: [privacy.md](privacy.md).
+
+If a command fails with an error code, see [troubleshooting.md](troubleshooting.md).
