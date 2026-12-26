@@ -55,73 +55,61 @@ client's own documentation.
 - Errors come back as JSON with a code, such as
   `{"error": {"code": "scope_denied", "message": "..."}}`.
 
-## Example results
+## Example arguments and results
 
-Paths are shortened to `~/...` here. Image results also carry the image itself; only the text part is shown.
+Paths are shortened to `~/...` here. Image results also carry the image
+itself; only the text part is shown.
 
-`list_displays` returns a JSON array:
-
-```json
-[{"name": "eDP-1", "x": 0, "y": 0, "width": 1920, "height": 1080, "scale": 1.0, "primary": true}]
-```
-
-`screenshot` returns the image, plus text like:
+`list_displays` takes no arguments (`{}`) and returns a JSON array:
 
 ```json
-{"path": "~/Pictures/Screenshots/pinakin-20260101-120000.png", "width": 1920, "height": 1080, "bytes": 248113}
+[{"name": "DP-1", "x": 0, "y": 0, "width": 1920, "height": 1080, "scale": 1.0}]
 ```
 
-`record_start` returns the recording id:
+`screenshot` with arguments `{"display": "DP-1"}` returns the image and:
 
 ```json
-{"id": "rec-1", "path": "~/Videos/Pinakin/pinakin-20260101-120000.mp4"}
+{"id": "pinakin-2026-01-01_12-00-00", "path": "~/Pictures/Pinakin/pinakin-2026-01-01_12-00-00.png", "width": 1920, "height": 1080, "sent_width": 1920, "sent_height": 1080}
 ```
 
-`record_stop` returns the finished file:
+`record_start` with arguments `{"display": "DP-1", "fps": 30}` returns:
 
 ```json
-{"path": "~/Videos/Pinakin/pinakin-20260101-120000.mp4", "bytes": 1048576, "duration_ms": 12500}
+{"id": "pinakin-2026-01-01_12-00-00", "path": "~/Videos/Pinakin/pinakin-2026-01-01_12-00-00.mp4", "fps": 30}
 ```
 
-`record_status` lists active recordings, or an empty list when none are running:
+`record_status` takes no arguments (`{}`) and returns the active
+recordings:
 
 ```json
-{"recordings": [{"id": "rec-1", "path": "~/Videos/Pinakin/pinakin-20260101-120000.mp4", "elapsed_ms": 8300}]}
+{"recordings": [{"id": "pinakin-2026-01-01_12-00-00", "path": "~/Videos/Pinakin/pinakin-2026-01-01_12-00-00.mp4", "fps": 30, "elapsed_secs": 12.5}]}
 ```
 
-`latest_screenshots` returns one image per screenshot, each with text like the `screenshot` result above.
-
-`list_captures` returns recent captures, newest first:
+`record_stop` with arguments `{"id": "pinakin-2026-01-01_12-00-00"}`
+returns:
 
 ```json
-{"captures": [{"id": "pinakin-20260101-120000", "kind": "screenshot", "path": "~/Pictures/Screenshots/pinakin-20260101-120000.png", "bytes": 248113, "modified_unix": 1767225600, "width": 1920, "height": 1080}]}
+{"id": "pinakin-2026-01-01_12-00-00", "path": "~/Videos/Pinakin/pinakin-2026-01-01_12-00-00.mp4", "duration_secs": 12.5, "size_bytes": 1048576}
 ```
 
-`extract_frames` returns one image per requested time, each labelled with its time:
+`latest_screenshots` with arguments `{"limit": 2}` returns each screenshot
+as an image, with a text block like this before each one:
 
 ```json
-{"path": "~/Videos/Pinakin/pinakin-20260101-120000.mp4", "t_ms": 5000}
+{"id": "pinakin-2026-01-01_12-00-00", "path": "~/Pictures/Pinakin/pinakin-2026-01-01_12-00-00.png", "modified": 1767268800, "width": 1920, "height": 1080}
 ```
 
-## What the agent meets
+`list_captures` with arguments `{"limit": 20}` returns:
 
-| Code | Meaning | What to do |
-| --- | --- | --- |
-| `scope_denied` | No display or region was given | Call `list_displays`, then pass a display |
-| `consent_denied` | You clicked Deny on the approval prompt | Ask again; you'll get the prompt again |
-| `approval_timeout` | Nobody answered the prompt within 60 s | Ask again while you're at the screen |
-| `approval_unavailable` | No notification server with buttons is running | Start one, or see `agent_approval` in privacy.md |
-| `private_mode` | Private mode is on | Turn it off: `pinakin private off` |
-| `portal_denied` / `portal_cancelled` | The share dialog was refused or closed | Try again and pick a screen |
-| `encoder_unavailable` | No H.264 encoder works | Install the package the message names |
-| `daemon_unavailable` | The daemon didn't start within 5 s | Run `pinakin daemon --verbose` to see why |
-| `unsupported_platform` | Capture isn't available on this system yet: only Linux with Wayland | See [#15](https://github.com/youngoat911/pinakin/issues/15) |
+```json
+{"captures": [{"id": "pinakin-2026-01-01_12-00-00", "kind": "screenshot", "path": "~/Pictures/Pinakin/pinakin-2026-01-01_12-00-00.png", "size_bytes": 524288, "modified": 1767268800, "width": 1920, "height": 1080}, {"id": "pinakin-2026-01-01_11-59-00", "kind": "recording", "path": "~/Videos/Pinakin/pinakin-2026-01-01_11-59-00.mp4", "size_bytes": 1048576, "modified": 1767268740, "width": null, "height": null}]}
+```
 
-## Checking it end to end
+`extract_frames` with arguments
+`{"path": "~/Videos/Pinakin/pinakin-2026-01-01_12-00-00.mp4", "timestamps": [1.0, 5.0]}`
+returns each frame as an image, with a text block like this before each
+one:
 
-1. Connect the agent, then open a small page you can edit in a browser.
-2. Ask the agent: "Use list_displays, take a screenshot of the display with
-   the browser, describe the button, change its colour to red, then take
-   another screenshot to confirm."
-3. Click Allow on the approval prompt. The second screenshot should show the
-   change, and `~/.local/state/pinakin/audit.jsonl` should list both calls.
+```json
+{"timestamp": 1.0, "width": 1920, "height": 1080}
+```
