@@ -1,72 +1,102 @@
 # IPC protocol
 
-The daemon's local protocol, for anyone writing another client. The source of truth is `crates/daemon/src/protocol.rs` and its tests; this page describes what they currently say.
+The daemon's local protocol, for anyone writing another client. The source of truth is `crates/daemon/src/protocol.rs` and its tests. This page describes what they currently say.
 
-> The protocol is not stable before 1.0. Fields and requests may change between releases, so pin the version you tested against.
+> The protocol is not stable before 1.0. Fields and commands may change between releases, so pin the version you tested against.
 
 ## Transport
 
-- A Unix stream socket at `$XDG_RUNTIME_DIR/pinakin/daemon.sock`. When `XDG_RUNTIME_DIR` is unset, the daemon falls back to a `pinakin` directory under the system temporary directory.
-- Newline delimited JSON: send one request object per line, read one response object per line.
-- A single request line may be at most 256 KiB.
-- Each request carries a `version` and a client `name`. The daemon only accepts the exact protocol version it speaks; a mismatch is an error, not a negotiation.
+- One request per connection. The client writes one JSON object and a newline, the daemon answers with one JSON object and a newline, then closes the connection.
+- On Unix the daemon listens on a stream socket named `daemon.sock` in Pinakin's private runtime folder. The folder is created with mode `0700` and the socket with mode `0600`, so only your user can connect. On Windows it listens on the named pipe `\\.\pipe\pinakin-daemon-<username>`.
+- A single request may be at most 64 KiB (`MAX_REQUEST_BYTES`).
+- There is no protocol version field and no negotiation. A request is the command object itself, with an optional `client` object next to it.
 
 ```json
-{"version":1,"name":"my-client","request":{"method":"status"}}
+{"client": {"kind": "user", "name": "cli"}, "cmd": "status"}
 ```
 
-## Naming and approval
+## Who is asking
 
-The `name` identifies your client. It is how the user sees you in consent prompts and the audit log, so pick something recognisable and stable. Approval and scopes are granted per client name: a new name starts with no scopes, and calls that need one fail until the user grants it. See [privacy.md](privacy.md) for the consent model.
+The `client` object says who sends the request:
 
-## Requests
-
-The `request` object is tagged by `method`. Argument objects deny unknown fields, so a typo is an error rather than being ignored.
-
-| Method | Arguments | What it does |
+| Field | Values | Notes |
 | --- | --- | --- |
-| `status` | none | Daemon status, including private mode. |
-| `capture` | `target`, `output`, `delay_ms`, `format`, `quality`, `scale` | Take a screenshot. |
-| `record_start` | `target`, `output`, `format`, `fps`, `quality`, `max_duration_ms`, `include_cursor`, `audio` | Start a recording. |
-| `record_stop` | none | Stop the current recording. |
-| `list_captures` | `limit` | Recent captures, newest first. |
-| `get_capture` | `id` | One capture by id. |
-| `delete_capture` | `id` | Delete a capture. |
-| `list_recordings` | `limit` | Recent recordings, newest first. |
-| `get_recording` | `id` | One recording by id. |
-| `delete_recording` | `id` | Delete a recording. |
-| `list_frames` | `recording_id`, `at_ms`, `count` | Frames from a recording around a time. |
-| `doctor` | none | Environment checks, as in `pinakin doctor`. |
-| `audit_tail` | `limit` | The most recent audit log entries. |
-| `set_private_mode` | `enabled` | Turn private mode on or off. |
+| `kind` | `user` or `agent` | `user` is the person at the computer, through the CLI, keybinds or the app. `agent` is an AI agent, through `pinakin mcp`. |
+| `name` | string | `cli`, `app`, or an agent's MCP client name, such as `claude-code`. |
+| `tool` | string, optional | The MCP tool behind the request, for the audit log. |
+
+Without a `client` field, a request counts as the user, with the name `unknown`.
+
+The client identity is self declared. The socket is user only, so every client is one of your own programs, and a program running as you can say it is the user. Approval is a guardrail, not a security boundary. See [privacy.md](privacy.md).
+
+Consent is checked in the daemon before a request runs:
+
+- Private mode refuses every agent request, and the user's own captures. Agents cannot switch private mode off.
+- Agents must not pass a `display` or `region` unless `agent_full_display` is on.
+- Agent requests that capture, or that show existing captures, need approval under the configured `agent_approval` mode. That covers `screenshot`, `record_start`, `list_captures` and `extract_frames`.
+- Selection is for the person at the screen. Agents cannot freeze, save or drop a selection.
+
+## Commands
+
+The command is tagged by `cmd`. Argument objects deny unknown fields, so a typo is an error rather than being ignored. Optional fields may be omitted or sent as `null`, and unset fields use the config file. There are 11 commands:
+
+| `cmd` | Arguments | What it does |
+| --- | --- | --- |
+| `screenshot` | `display`, `region`, `format`, `dir` | Take a screenshot. |
+| `status` | none | Daemon status, including private mode and active captures. |
+| `record_start` | `display`, `region`, `fps`, `dir` | Start a recording. |
+| `record_stop` | `id` | Stop a recording. |
+| `list_displays` | none | List the displays. |
+| `list_captures` | `limit`, `kind` | Recent screenshots and recordings. |
+| `extract_frames` | `path`, `timestamps`, `max_edge` | Extract frames from a recording. |
+| `set_private_mode` | `on` | Turn private mode on or off, or toggle it. |
+| `select_freeze` | none | Freeze the whole desktop for the selection overlay. |
+| `select_save` | `id`, `display`, `area` | Save an area of a frozen frame as a screenshot. |
+| `select_discard` | `id` | Drop a frozen frame without saving. |
 
 Argument notes:
 
-- `target` is one of `screen`, `window`, `region`, `monitor` or `active_window`. A region capture also carries the rectangle to crop to.
-- `output` is a file name, not a path. The daemon writes it inside its state directory and rejects names containing path separators.
-- `format` for captures is `png`, `jpeg` or `webp`; for recordings it is the container, such as `mp4` or `webm`.
-- `limit` defaults to 20 and is capped at 200.
-- Optional fields may be omitted or sent as `null`.
+- `display` is one monitor, by connector name. `region` is a rectangle in logical coordinates, `{"x": 1, "y": 2, "width": 3, "height": 4}`. The two cannot be combined. With neither, a screenshot covers all displays, and a recording asks you to pick the monitor in the portal dialog.
+- `format` for a screenshot is `png` or `jpeg`.
+- `dir` is an output folder, as an absolute path. It is not a file name.
+- `fps` for a recording is from 1 to 120.
+- `id` for `record_stop` names the recording to stop. Without it, the active recording stops.
+- `limit` for `list_captures` is from 1 to 200 and defaults to 20. `kind` filters by capture kind, such as `recording`.
+- `path` for `extract_frames` is a recording inside the configured video folder. `timestamps` holds 1 to 20 times in seconds from the start. `max_edge` is the longest edge of each frame in pixels and defaults to 1920.
+- `on` for `set_private_mode` is the new state. Without it, private mode toggles.
+- `id` for `select_save` and `select_discard` is the frozen frame from `select_freeze`. `area` is in logical pixels from that display's top left corner. A frozen frame lives for 300 seconds if nobody saves or discards it.
 
-## Responses
-
-Success:
-
-```json
-{"ok":true,"result":{"private_mode":false}}
-```
-
-Failure:
+Examples:
 
 ```json
-{"ok":false,"error":{"code":"busy","message":"a capture is already in progress"}}
+{"cmd": "screenshot", "region": {"x": 1, "y": 2, "width": 3, "height": 4}, "format": "jpeg"}
+{"client": {"kind": "agent", "name": "claude-code", "tool": "list_displays"}, "cmd": "list_displays"}
+{"cmd": "record_start", "fps": 60}
+{"cmd": "list_captures", "kind": "recording", "limit": 3}
+{"cmd": "extract_frames", "path": "/v/a.mp4", "timestamps": [0, 1.5]}
+{"cmd": "set_private_mode", "on": true}
 ```
 
-The `code` is stable and safe to branch on; the `message` is for people and may change. Codes are `busy`, `unauthorized`, `version_mismatch` and `daemon_unavailable` at the protocol level, plus the capture and file codes from `crates/core/src/error.rs` such as `not_found`, `permission_denied` and `unsupported`.
+## Replies
 
-## Writing a client
+A success reply wraps the result in `ok`, tagged by `kind`:
 
-1. Connect to the socket and send requests one per line.
-2. Check `ok` before reading `result`, and surface `error.message` to the user.
-3. Handle `busy` by waiting and retrying, and `unauthorized` by asking the user to grant your client the scope it needs.
-4. Expect the protocol to change before 1.0, and test against the daemon version you ship with.
+```json
+{"ok": {"kind": "private_mode", "on": true}}
+```
+
+The reply kinds are `screenshot`, `status`, `recording_started`, `recording_saved`, `displays`, `captures`, `frames`, `private_mode`, `frozen` and `discarded`.
+
+- `status` carries `version`, `pid`, `uptime_secs`, `captures_pending`, `recordings`, `private_mode` and `active`.
+- `recording_started` carries the recording `id`, `path`, `fps` and `elapsed_secs`. `recording_saved` carries `id`, `path`, `duration_secs` and `size_bytes`.
+- `displays` carries a `displays` list, `captures` a `captures` list, and `frames` a `frames` list. Each frame has `timestamp_secs`, `width`, `height` and the PNG file base64 encoded in `png_base64`.
+- `private_mode` carries `on`, and `stopped` when switching it on stopped a running recording.
+- `frozen` carries the frame `id`, `path`, `width`, `height` and the display layout. `discarded` carries `removed`, which is false if the frame was already gone.
+
+A failure reply wraps the error in `error`:
+
+```json
+{"error": {"code": "private_mode", "message": "private mode is on, so Pinakin captures nothing"}}
+```
+
+The `code` is stable and safe to branch on. The `message` is for people and may change. Codes include `private_mode`, `invalid_argument`, `invalid_config`, `display_not_found`, `unsupported`, `permission_denied`, `portal_unavailable`, `portal_timeout`, `portal_cancelled`, `already_recording`, `not_recording`, `recording_failed`, `capture_failed`, `image_failed`, `video_failed`, `io_error`, `daemon_not_running`, `daemon_unreachable` and `bad_response`. There is no `busy` code.
