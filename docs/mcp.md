@@ -77,3 +77,4 @@ client's own documentation.
    another screenshot to confirm."
 3. Click Allow on the approval prompt. The second screenshot should show the
    change, and `~/.local/state/pinakin/audit.jsonl` should list both calls.
+If a tool call fails with an error code, see [Troubleshooting](troubleshooting.md).
