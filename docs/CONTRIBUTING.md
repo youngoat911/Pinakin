@@ -68,6 +68,8 @@ When the app runs, it starts the daemon from the `pinakin` binary next to it. Bu
 
 ## How the code is organized
 
+New here? Start with [architecture.md](architecture.md) for how the CLI, daemon, MCP server, app and core fit together.
+
 ```
 crates/core     capture, portals, encoding, paths (Linux-only parts are cfg-gated; stubs in src/unsupported/)
 crates/daemon   state, IPC server (transport.rs: socket or Windows named pipe), consent, audit log
