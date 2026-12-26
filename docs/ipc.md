@@ -7,7 +7,7 @@ The daemon's local protocol, for anyone writing another client. The source of tr
 ## Transport
 
 - One request per connection. The client writes one JSON object and a newline, the daemon answers with one JSON object and a newline, then closes the connection.
-- On Unix the daemon listens on a stream socket named `daemon.sock` in Pinakin's private runtime folder. The folder is created with mode `0700` and the socket with mode `0600`, so only your user can connect. On Windows it listens on the named pipe `\\.\pipe\pinakin-daemon-<username>`.
+- On Linux the daemon listens on the stream socket `$XDG_RUNTIME_DIR/pinakin/daemon.sock`. On macOS it is `~/Library/Caches/pinakin/run/daemon.sock`. The runtime folder is created with mode `0700` and the socket with mode `0600`, so only your user can connect. On Windows it listens on the named pipe `\\.\pipe\pinakin-<hash>`, where `<hash>` is a 16 character hex hash of the runtime folder (`%LOCALAPPDATA%\pinakin\run`).
 - A single request may be at most 64 KiB (`MAX_REQUEST_BYTES`).
 - There is no protocol version field and no negotiation. A request is the command object itself, with an optional `client` object next to it.
 
@@ -32,7 +32,7 @@ The client identity is self declared. The socket is user only, so every client i
 Consent is checked in the daemon before a request runs:
 
 - Private mode refuses every agent request, and the user's own captures. Agents cannot switch private mode off.
-- Agents must not pass a `display` or `region` unless `agent_full_display` is on.
+- Agents must pass a `display` or `region` unless `agent_full_display` is on.
 - Agent requests that capture, or that show existing captures, need approval under the configured `agent_approval` mode. That covers `screenshot`, `record_start`, `list_captures` and `extract_frames`.
 - Selection is for the person at the screen. Agents cannot freeze, save or drop a selection.
 
@@ -85,6 +85,20 @@ A success reply wraps the result in `ok`, tagged by `kind`:
 {"ok": {"kind": "private_mode", "on": true}}
 ```
 
+One example reply for each command:
+
+- `screenshot`: `{"ok": {"kind": "screenshot", "path": "/home/you/Pictures/pinakin-20260101-120000.png", "width": 1920, "height": 1080}}`
+- `status`: `{"ok": {"kind": "status", "version": "0.1.0", "pid": 1234, "uptime_secs": 60, "captures_pending": 0, "recordings": [], "private_mode": false, "active": []}}`
+- `record_start`: `{"ok": {"kind": "recording_started", "id": "pinakin-20260101-120000.mp4", "path": "/home/you/Videos/pinakin-20260101-120000.mp4", "fps": 60, "elapsed_secs": 0.0}}`
+- `record_stop`: `{"ok": {"kind": "recording_saved", "id": "pinakin-20260101-120000.mp4", "path": "/home/you/Videos/pinakin-20260101-120000.mp4", "duration_secs": 5.0, "size_bytes": 123456}}`
+- `list_displays`: `{"ok": {"kind": "displays", "displays": [{"name": "DP-1", "width": 1920, "height": 1080, "x": 0, "y": 0, "scale": 1.0}]}}`
+- `list_captures`: `{"ok": {"kind": "captures", "captures": [{"path": "/home/you/Pictures/pinakin-20260101-120000.png", "kind": "screenshot", "modified": "2026-01-01T12:00:00+00:00", "size_bytes": 12345}]}}`
+- `extract_frames`: `{"ok": {"kind": "frames", "frames": [{"timestamp_secs": 1.0, "path": "/home/you/Videos/frames/frame-1.png", "width": 1920, "height": 1080}]}}`
+- `set_private_mode`: `{"ok": {"kind": "private_mode", "on": true}}`
+- `select_freeze`: `{"ok": {"kind": "frozen", "id": "abc123", "path": "/run/user/1000/pinakin/frozen.png", "width": 1920, "height": 1080, "displays": [{"name": "DP-1", "width": 1920, "height": 1080, "x": 0, "y": 0, "scale": 1.0}]}}`
+- `select_save`: `{"ok": {"kind": "screenshot", "path": "/home/you/Pictures/pinakin-20260101-120000.png", "width": 800, "height": 600}}`
+- `select_discard`: `{"ok": {"kind": "discarded", "removed": true}}`
+
 The reply kinds are `screenshot`, `status`, `recording_started`, `recording_saved`, `displays`, `captures`, `frames`, `private_mode`, `frozen` and `discarded`.
 
 - `status` carries `version`, `pid`, `uptime_secs`, `captures_pending`, `recordings`, `private_mode` and `active`.
@@ -99,4 +113,4 @@ A failure reply wraps the error in `error`:
 {"error": {"code": "private_mode", "message": "private mode is on, so Pinakin captures nothing"}}
 ```
 
-The `code` is stable and safe to branch on. The `message` is for people and may change. Codes include `private_mode`, `invalid_argument`, `invalid_config`, `display_not_found`, `unsupported`, `permission_denied`, `portal_unavailable`, `portal_timeout`, `portal_cancelled`, `already_recording`, `not_recording`, `recording_failed`, `capture_failed`, `image_failed`, `video_failed`, `io_error`, `daemon_not_running`, `daemon_unreachable` and `bad_response`. There is no `busy` code.
+The `code` is stable and safe to branch on. The `message` is for people and may change. Codes come from `Error::code()` and `ErrorReply::new` in the daemon: `private_mode`, `consent_denied`, `approval_timeout`, `approval_unavailable`, `scope_denied`, `agent_not_allowed`, `no_display`, `portal_denied`, `portal_cancelled`, `portal_timeout`, `encoder_unavailable`, `unsupported_platform`, `no_output_dir`, `selection_gone`, `not_found`, `invalid_request`, `daemon_unavailable`, `internal` and `io`.
