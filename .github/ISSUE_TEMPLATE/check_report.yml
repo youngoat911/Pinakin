@@ -1,7 +1,7 @@
 name: Distro and compositor check report
-description: Report the results of a distro and compositor compatibility check.
+description: Report the results of a distro and compositor check.
 title: "[Check]: "
-labels: ["compatibility"]
+labels: ["tests", "needs triage"]
 body:
   - type: markdown
     attributes:
@@ -13,8 +13,8 @@ body:
     id: distro
     attributes:
       label: Distro and version
-      description: For example Fedora 41, Arch, or Debian 13.
-      placeholder: "Fedora 41"
+      description: For example Fedora 44, Arch, or Debian 13.
+      placeholder: "Fedora 44"
     validations:
       required: true
   - type: dropdown
@@ -22,12 +22,17 @@ body:
     attributes:
       label: Compositor
       options:
-        - GNOME
-        - KDE Plasma
+        - niri
         - Hyprland
-        - Sway
-        - Niri
-        - Other / not sure
+        - COSMIC
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: compositor-version
+    attributes:
+      label: Compositor version
+      description: The version of the compositor you checked on.
     validations:
       required: true
   - type: input
@@ -43,31 +48,46 @@ body:
     attributes:
       label: Install method
       options:
-        - Package
+        - Package from the release
         - Built from source
         - Other
     validations:
       required: true
-  - type: textarea
-    id: doctor-output
+  - type: input
+    id: gpu
     attributes:
-      label: Doctor output
-      description: Paste the full output of the doctor command.
-      render: text
+      label: GPU
+      description: The graphics card or integrated GPU in the machine you checked on.
     validations:
       required: true
-  - type: checkboxes
-    id: manual-checks
+  - type: textarea
+    id: monitors
     attributes:
-      label: Manual checks
-      description: Tick each check you ran. Leave a box unticked if it failed or you could not try it.
-      options:
-        - label: Overlay opens
-        - label: Selection works
-        - label: Preview is not blank
-        - label: Pinned result stays on top
+      label: Monitors
+      description: One line per monitor, with its resolution and scale.
+      placeholder: "eDP-1: 1920x1080, scale 1"
+    validations:
+      required: true
+  - type: textarea
+    id: encoder
+    attributes:
+      label: Encoder
+      description: "Run `journalctl --user -u pinakin | grep encoder` and paste the lines it prints."
+    validations:
+      required: true
+  - type: textarea
+    id: checklist
+    attributes:
+      label: Release checklist results
+      description: "Work through the rows in [docs/release-checklist.md](https://github.com/youngoat911/Pinakin/blob/main/docs/release-checklist.md) (S1 to S17) and give one line per row, such as `S1: pass`, `S2: fail, what happened` or `S3: not tested`."
+      placeholder: |
+        S1: pass
+        S2: fail, what happened
+        S3: not tested
+    validations:
+      required: true
   - type: textarea
     id: notes
     attributes:
       label: Notes
-      description: Anything else, including what happened for any unticked check.
+      description: Anything else worth knowing about this check.
