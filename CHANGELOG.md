@@ -8,22 +8,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [0.1.0] - 2026-12-23
 
-First release of Pinakin, a board you summon to find and jump to a window or an app. The board comes to you, so you do not have to go looking through a grid of icons.
-
-Known limitations: Pinakin is young and has only had one release, so expect rough edges. The GNOME backend needs the companion extension, which has to be installed separately. On KDE Plasma and COSMIC, some of the board interactions are more limited than on the tiling compositors.
+The first release, for Linux on Wayland, x86_64.
 
 ### Added
 
-- A full-screen board you summon with a hotkey, a swipe or a corner of the screen. Start typing anywhere on it to search.
-- Search across apps and open windows, ranked by how you use them rather than alphabetically.
-- A single column by default, a grid when you want more on screen at once, and a strip for each app that is already running.
-- A dock that stays out of the way until you need it, with a count of open windows on each app.
-- Hover previews of windows, which you can switch off or delay if they get in your way.
-- Optional blur behind the board and the dock.
-- Keyboard control throughout, with bindings you can change.
-- A settings file, and a settings page inside the board for people who would rather not edit text files.
-- Support for GNOME, KDE Plasma, Hyprland, Sway, niri and COSMIC, with a backend for each rather than one lowest-common-denominator path.
-- Packaging for Fedora through COPR, Debian through a `.deb`, Flatpak through Flathub, and Arch through the AUR. The Flatpak was submitted to Flathub and Arch packaging was in the tree at the time of the release.
+- Screenshots and screen recording (H.264 MP4) on Wayland, through the desktop portal, so the compositor asks before anything is captured.
+- Access for AI agents such as Claude Code and Codex over MCP, so they can see the apps they are building, with private mode, per-agent approval, display or region scope, and an audit log.
+- The `pinakin` command, the `pinakin-app` window with a tray icon, and a daemon that runs as a systemd user service.
+- Packages for Fedora 44, Fedora 45, openSUSE Tumbleweed, openSUSE Leap 16.0, Arch Linux (also CachyOS and EndeavourOS), Debian 13, Ubuntu 24.04 (also Pop!_OS 24.04) and Ubuntu 26.04. Each package uses the distro's own GStreamer and encoders.
+- A source tarball with an install script, and a `PKGBUILD` for building with `makepkg -si`.
+- `SHA256SUMS` for checking downloads, and a signed build attestation for every file.
+
+Known limits in this release:
+
+- Hyprland and COSMIC are untested. Pinakin targets them, but nobody had captured with it on either yet, on any distro. Other compositors are not targets.
+- Capture was checked by hand only on niri, on Fedora 44, with one 1920x1080 monitor at scale 1, using builds from source. GNOME had one short check of an earlier build on Ubuntu.
+- The packages were tested in containers only, which does not test capture.
+- Two monitors and fractional scales are untested. Display and region screenshots, and dragging out an area, are refused when monitors have different scales.
+- The packages are not signed with a key and are not in a repository, so they do not update with the system. openSUSE needs `--allow-unsigned-rpm`.
+- Leap 16.0 packages only niri 0.1.9, and no Hyprland or COSMIC. Fedora has no Hyprland; it comes from a COPR.
+- No audio, and no windows as capture targets.
 
 [Unreleased]: https://github.com/youngoat911/Pinakin/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/youngoat911/Pinakin/releases/tag/v0.1.0
