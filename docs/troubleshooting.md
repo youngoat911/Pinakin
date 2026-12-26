@@ -24,7 +24,7 @@ Find the error code you saw, then try the fix in that row. Every code Pinakin ca
 | `selection_gone` | The area you selected no longer exists, for example the display was unplugged or the layout changed. | Select the area again. |
 | `config_invalid` | `~/.config/pinakin/config.toml` has a value Pinakin cannot use. | Fix the setting named in the message. [usage.md](usage.md) shows the valid settings and values. |
 | `image_error` | Encoding or decoding an image failed. | Try again. If a saved screenshot triggers it, the file may be corrupt, so take a fresh one. |
-| `no_output_dir` | The screenshot or video folder does not exist and could not be created. | Create `~/Pictures/Pinakin` and `~/Videos/Pinakin`, or set `screenshot_dir` and `video_dir` in the config to folders that exist. |
+| `no_output_dir` | Pinakin could not determine an output folder, because no picture or home directory was found | Set a home directory, or pass `--dir` with the folder to save into |
 | `encoder_unavailable` | No H.264 encoder was found for recording. | Install the GStreamer plugins your distribution packages for H.264 encoding (such as `gst-plugins-ugly` or `gstreamer1.0-plugins-ugly`), then try again. |
 | `recording_failed` | The recording pipeline failed while recording. | Try again at a lower `--fps`. If it keeps failing, check the encoder as for `encoder_unavailable`. |
 | `media_error` | Reading a recording back failed, for example when extracting frames. | Check that the file is a complete Pinakin recording and has not been truncated or moved. |
@@ -38,7 +38,7 @@ Find the error code you saw, then try the fix in that row. Every code Pinakin ca
 | Code | What it means | What to do |
 | --- | --- | --- |
 | `daemon_unavailable` | The client could not reach the daemon at all. | Start it with `pinakin daemon`, or check the banner in the app. Agents start it on their first tool call. |
-| `daemon_start` | The daemon could not be started. | Run `pinakin daemon` in a terminal to see why. A common cause is another daemon already running from a different session. |
+| `daemon_start` | The daemon could not start, because it could not read its options or bind its socket | Run `pinakin daemon --verbose` to see why, and check the config and socket path in the message |
 | `daemon_protocol` | The daemon replied in a way the client did not expect, usually a version mismatch. | Restart the daemon so client and daemon come from the same install, and update Pinakin if you have two versions installed. |
 | `invalid_request` | The daemon could not parse the request. | Update the client and daemon to the same version, then retry. |
 | `internal` | Something failed inside Pinakin without a more specific code. | Note what you were doing and the message, then open an issue with both. |
@@ -55,10 +55,10 @@ These come back to agents over MCP, and some also appear in the app. See [privac
 | Code | What it means | What to do |
 | --- | --- | --- |
 | `consent_denied` | You declined the consent dialog for this capture. | Approve the dialog when it appears, or change `agent_approval` in Settings if you meant to allow it. |
-| `approval_unavailable` | Pinakin could not show an approval dialog, for example because the app is not running. | Open the Pinakin app so it can ask you, then retry. |
+| `approval_unavailable` | No notification server with buttons is running | Start one, or see `agent_approval` in [privacy.md](privacy.md) |
 | `approval_timeout` | The approval dialog was not answered in time. | Retry and answer the dialog when it appears. |
 | `private_mode` | Private mode is on, so captures are refused. | Switch it off with `pinakin private off` or on the app's Home page, if you meant to allow captures. |
-| `agent_not_allowed` | This agent is not approved, or agent access is set to never. | Approve the agent in Settings, or set `agent_approval` to `ask-once` or `always`. |
+| `agent_not_allowed` | An agent tried to switch private mode or select an area, which only you can do. Note that `agent_approval = "never"` means never ask, so it lets agents in without a prompt | Switch private mode or select the area yourself, then ask the agent again |
 | `scope_denied` | The call needs a scope the agent does not have, for example a full-display capture without a display or region. | Pass a `display` or `region`, or set `agent_full_display = true` if you want to allow full-display captures. See [mcp.md](mcp.md). |
 
 ## Still stuck
