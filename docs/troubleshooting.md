@@ -64,3 +64,4 @@ These come back to agents over MCP, and some also appear in the app. See [privac
 ## Still stuck
 
 Note the code, the full message, your compositor and how you installed Pinakin, then open an issue with those details.
+ Run `pinakin status` to check the daemon, or `pinakin daemon --verbose` in a terminal for more detail.
