@@ -60,10 +60,10 @@ client's own documentation.
 Paths are shortened to `~/...` here. Image results also carry the image
 itself; only the text part is shown.
 
-`list_displays` takes no arguments (`{}`) and returns a JSON array:
+`list_displays` takes no arguments (`{}`) and returns a JSON object:
 
 ```json
-[{"name": "DP-1", "x": 0, "y": 0, "width": 1920, "height": 1080, "scale": 1.0}]
+{"displays": [{"name": "DP-1", "x": 0, "y": 0, "width": 1920, "height": 1080, "scale": 1.0}]}
 ```
 
 `screenshot` with arguments `{"display": "DP-1"}` returns the image and:
@@ -92,17 +92,17 @@ returns:
 {"id": "pinakin-2026-01-01_12-00-00", "path": "~/Videos/Pinakin/pinakin-2026-01-01_12-00-00.mp4", "duration_secs": 12.5, "size_bytes": 1048576}
 ```
 
-`latest_screenshots` with arguments `{"limit": 2}` returns each screenshot
+`latest_screenshots` with arguments `{"n": 2}` returns each screenshot
 as an image, with a text block like this before each one:
 
 ```json
-{"id": "pinakin-2026-01-01_12-00-00", "path": "~/Pictures/Pinakin/pinakin-2026-01-01_12-00-00.png", "modified": 1767268800, "width": 1920, "height": 1080}
+{"id": "pinakin-2026-01-01_12-00-00", "path": "~/Pictures/Pinakin/pinakin-2026-01-01_12-00-00.png", "modified": "2026-01-01T12:00:00+00:00", "width": 1920, "height": 1080}
 ```
 
 `list_captures` with arguments `{"limit": 20}` returns:
 
 ```json
-{"captures": [{"id": "pinakin-2026-01-01_12-00-00", "kind": "screenshot", "path": "~/Pictures/Pinakin/pinakin-2026-01-01_12-00-00.png", "size_bytes": 524288, "modified": 1767268800, "width": 1920, "height": 1080}, {"id": "pinakin-2026-01-01_11-59-00", "kind": "recording", "path": "~/Videos/Pinakin/pinakin-2026-01-01_11-59-00.mp4", "size_bytes": 1048576, "modified": 1767268740, "width": null, "height": null}]}
+{"captures": [{"id": "pinakin-2026-01-01_12-00-00", "kind": "screenshot", "path": "~/Pictures/Pinakin/pinakin-2026-01-01_12-00-00.png", "size_bytes": 524288, "modified": "2026-01-01T12:00:00+00:00", "width": 1920, "height": 1080}, {"id": "pinakin-2026-01-01_11-59-00", "kind": "recording", "path": "~/Videos/Pinakin/pinakin-2026-01-01_11-59-00.mp4", "size_bytes": 1048576, "modified": "2026-01-01T11:59:00+00:00", "width": null, "height": null}]}
 ```
 
 `extract_frames` with arguments
@@ -111,5 +111,28 @@ returns each frame as an image, with a text block like this before each
 one:
 
 ```json
-{"timestamp": 1.0, "width": 1920, "height": 1080}
+{"timestamp_secs": 1.0, "width": 1920, "height": 1080}
 ```
+
+## What the agent meets
+
+| Code | Meaning | What to do |
+| --- | --- | --- |
+| `scope_denied` | No display or region was given | Call `list_displays`, then pass a display |
+| `consent_denied` | You clicked Deny on the approval prompt | Ask again; you'll get the prompt again |
+| `approval_timeout` | Nobody answered the prompt within 60 s | Ask again while you're at the screen |
+| `approval_unavailable` | No notification server with buttons is running | Start one, or see `agent_approval` in privacy.md |
+| `private_mode` | Private mode is on | Turn it off: `pinakin private off` |
+| `portal_denied` / `portal_cancelled` | The share dialog was refused or closed | Try again and pick a screen |
+| `encoder_unavailable` | No H.264 encoder works | Install the package the message names |
+| `daemon_unavailable` | The daemon didn't start within 5 s | Run `pinakin daemon --verbose` to see why |
+| `unsupported_platform` | Capture isn't available on this system yet: only Linux with Wayland | See [#15](https://github.com/youngoat911/pinakin/issues/15) |
+
+## Checking it end to end
+
+1. Connect the agent, then open a small page you can edit in a browser.
+2. Ask the agent: "Use list_displays, take a screenshot of the display with
+   the browser, describe the button, change its colour to red, then take
+   another screenshot to confirm."
+3. Click Allow on the approval prompt. The second screenshot should show the
+   change, and `~/.local/state/pinakin/audit.jsonl` should list both calls.
