@@ -1,13 +1,8 @@
 # Words that are correct in this project even if they look like typos.
 # Add a line here when CI flags a compositor, crate or protocol name.
-[type.default.extend-words]
-pinakin = "pinakin"
-compositor = "compositor"
-compositors = "compositors"
-wlroots = "wlroots"
-sway = "sway"
-hyprland = "hyprland"
-niri = "niri"
-kwin = "kwin"
-mutter = "mutter"
-wayland = "wayland"
+[default.extend-words]
+PN = "PN"
+
+
+
+
