@@ -1,0 +1,73 @@
+name: Distro and compositor check report
+description: Report the results of a distro and compositor compatibility check.
+title: "[Check]: "
+labels: ["compatibility"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for checking Pinakin on your system. One report per distro and compositor pair helps us know where it works today.
+
+        Please remove anything personal from pasted output before you submit.
+  - type: input
+    id: distro
+    attributes:
+      label: Distro and version
+      description: For example Fedora 41, Arch, or Debian 13.
+      placeholder: "Fedora 41"
+    validations:
+      required: true
+  - type: dropdown
+    id: compositor
+    attributes:
+      label: Compositor
+      options:
+        - GNOME
+        - KDE Plasma
+        - Hyprland
+        - Sway
+        - Niri
+        - Other / not sure
+    validations:
+      required: true
+  - type: input
+    id: pinakin-version
+    attributes:
+      label: Pinakin version or commit
+      description: The release version, or the commit you built from.
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: install-method
+    attributes:
+      label: Install method
+      options:
+        - Package
+        - Built from source
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: doctor-output
+    attributes:
+      label: Doctor output
+      description: Paste the full output of the doctor command.
+      render: text
+    validations:
+      required: true
+  - type: checkboxes
+    id: manual-checks
+    attributes:
+      label: Manual checks
+      description: Tick each check you ran. Leave a box unticked if it failed or you could not try it.
+      options:
+        - label: Overlay opens
+        - label: Selection works
+        - label: Preview is not blank
+        - label: Pinned result stays on top
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes
+      description: Anything else, including what happened for any unticked check.
