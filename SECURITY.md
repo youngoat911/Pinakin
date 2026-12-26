@@ -17,4 +17,4 @@ Report it privately using GitHub's private vulnerability reporting for this repo
 
 You should receive an acknowledgement within a few days. Please give the maintainer a reasonable chance to prepare a fix before disclosing the problem publicly. Once a fix is released, the report will be credited unless you ask to remain anonymous.
 
-For non-security bugs, please use the public issue tracker instead. See [CONTRIBUTING.md](CONTRIBUTING.md) for how to report those.
+For non-security bugs, please use the public issue tracker instead.
