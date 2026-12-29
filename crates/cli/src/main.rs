@@ -1,7 +1,9 @@
+mod man;
+
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use clap::{Args, Parser, Subcommand, ValueEnum};
+use clap::{Args, CommandFactory, Parser, Subcommand, ValueEnum};
 use pinakin_core::{ImageFormat, Rect};
 use pinakin_daemon::client::{self, ClientError, START_TIMEOUT};
 use pinakin_daemon::protocol::{
@@ -40,6 +42,9 @@ enum Command {
     Daemon,
     /// Show whether the daemon is running.
     Status,
+    /// Print the man page.
+    #[command(hide = true)]
+    Man,
 }
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
@@ -132,6 +137,14 @@ async fn main() -> ExitCode {
         Command::Mcp => mcp(cli.verbose).await,
         Command::Daemon => daemon().await,
         Command::Status => status().await,
+        Command::Man => man_page(),
+    }
+}
+
+fn man_page() -> ExitCode {
+    match man::render(Cli::command(), &mut std::io::stdout().lock()) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => fail("io", e),
     }
 }
 

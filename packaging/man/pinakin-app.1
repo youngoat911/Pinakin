@@ -1,0 +1,38 @@
+.TH pinakin\-app 1 " " Pinakin "User Commands"
+.SH NAME
+pinakin\-app \- Pinakin's desktop UI
+.SH SYNOPSIS
+.B pinakin\-app
+[\fB\-\-toggle\fR | \fB\-\-select\fR | \fB\-\-select\-record\fR]
+[\fB\-\-hidden\fR]
+[\fB\-v\fR|\fB\-\-verbose\fR]
+.br
+.B pinakin\-app
+\fB\-V\fR|\fB\-\-version\fR | \fB\-h\fR|\fB\-\-help\fR
+.SH DESCRIPTION
+Opens the Pinakin window. A second run shows the window that is already open.
+The app is a client of the daemon, and starts it when needed.
+.SH OPTIONS
+.TP
+.B \-\-toggle
+Show or hide the window of the running app.
+.TP
+.B \-\-select
+Drag out an area of the screen and save it as a screenshot.
+.TP
+.B \-\-select\-record
+Drag out an area of the screen and record it.
+.TP
+.B \-\-hidden
+Start in the tray without showing the window.
+.TP
+.BR \-v ", " \-\-verbose
+Log debug messages to stderr.
+.TP
+.BR \-V ", " \-\-version
+Print the version.
+.TP
+.BR \-h ", " \-\-help
+Print help.
+.SH "SEE ALSO"
+.BR pinakin (1)

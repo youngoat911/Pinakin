@@ -31,6 +31,7 @@ wayland-protocols = { version = "0.32", features = ["client", "unstable"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 clap = { version = "4", features = ["derive"] }
+clap_mangen = "0.3"
 tempfile = "3"
 futures-util = { version = "0.3", default-features = false }
 gstreamer = "0.25"

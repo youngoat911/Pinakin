@@ -1,0 +1,170 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH pinakin 1 " " Pinakin "User Commands"
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SH NAME
+pinakin \- Wayland screen recorder and screenshot tool
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SH SYNOPSIS
+\fBpinakin\fR [\fB\-v\fR|\fB\-\-verbose\fR] [\fB\-h\fR|\fB\-\-help\fR] [\fB\-V\fR|\fB\-\-version\fR] <\fIsubcommands\fR>
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SH DESCRIPTION
+Wayland screen recorder and screenshot tool
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SH OPTIONS
+.TP
+\fB\-v\fR, \fB\-\-verbose\fR
+Log debug details to stderr
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help
+.TP
+\fB\-V\fR, \fB\-\-version\fR
+Print version
+.SH "PINAKIN SHOT"
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SS DESCRIPTION
+Take a screenshot and print the saved file\*(Aqs path. Starts the daemon if needed
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SS SYNOPSIS
+\fBpinakin shot\fR [\fB\-\-display\fR] [\fB\-v\fR|\fB\-\-verbose\fR] [\fB\-\-region\fR] [\fB\-\-format\fR] [\fB\-\-dir\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SS OPTIONS
+.TP
+\fB\-\-display\fR \fI<NAME>\fR
+Capture one monitor, by connector name (e.g. eDP\-1)
+.TP
+\fB\-v\fR, \fB\-\-verbose\fR
+Log debug details to stderr
+.TP
+\fB\-\-region\fR \fI<X,Y,W,H>\fR
+Capture a region in compositor coordinates
+.TP
+\fB\-\-format\fR \fI<png|jpeg>\fR
+Image format (default from config, else png)
+.TP
+\fB\-\-dir\fR \fI<DIR>\fR
+Output folder (default from config, else $XDG_PICTURES_DIR/Pinakin)
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help
+.SH "PINAKIN TOGGLE"
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SS DESCRIPTION
+Start a recording, or stop the one that is running. Starts the daemon if needed
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SS SYNOPSIS
+\fBpinakin toggle\fR [\fB\-\-display\fR] [\fB\-v\fR|\fB\-\-verbose\fR] [\fB\-\-region\fR] [\fB\-\-fps\fR] [\fB\-\-dir\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SS OPTIONS
+.TP
+\fB\-\-display\fR \fI<NAME>\fR
+Record one monitor, by connector name (e.g. eDP\-1). Without \-\-display or \-\-region, pick the monitor in the portal dialog
+.TP
+\fB\-v\fR, \fB\-\-verbose\fR
+Log debug details to stderr
+.TP
+\fB\-\-region\fR \fI<X,Y,W,H>\fR
+Record a region in compositor coordinates, inside one monitor
+.TP
+\fB\-\-fps\fR \fI<FPS>\fR
+Frames per second, 1 to 120 (default from config, else 30)
+.TP
+\fB\-\-dir\fR \fI<DIR>\fR
+Output folder (default from config, else $XDG_VIDEOS_DIR/Pinakin)
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help
+.SH "PINAKIN PRIVATE"
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SS DESCRIPTION
+Turn private mode on or off; without an argument, switch it. While it is on, nothing is captured
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SS SYNOPSIS
+\fBpinakin private\fR [\fB\-v\fR|\fB\-\-verbose\fR] [\fB\-h\fR|\fB\-\-help\fR] [\fISTATE\fR] 
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SS OPTIONS
+.TP
+\fB\-v\fR, \fB\-\-verbose\fR
+Log debug details to stderr
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help
+.TP
+[\fISTATE\fR]
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+on
+.IP \(bu 2
+off
+.RE
+.SH "PINAKIN MCP"
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SS DESCRIPTION
+Run the MCP server for AI agents on stdin and stdout
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SS SYNOPSIS
+\fBpinakin mcp\fR [\fB\-v\fR|\fB\-\-verbose\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SS OPTIONS
+.TP
+\fB\-v\fR, \fB\-\-verbose\fR
+Log debug details to stderr
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help
+.SH "PINAKIN DAEMON"
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SS DESCRIPTION
+Run the background service that owns all capture
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SS SYNOPSIS
+\fBpinakin daemon\fR [\fB\-v\fR|\fB\-\-verbose\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SS OPTIONS
+.TP
+\fB\-v\fR, \fB\-\-verbose\fR
+Log debug details to stderr
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help
+.SH "PINAKIN STATUS"
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SS DESCRIPTION
+Show whether the daemon is running
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SS SYNOPSIS
+\fBpinakin status\fR [\fB\-v\fR|\fB\-\-verbose\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SS OPTIONS
+.TP
+\fB\-v\fR, \fB\-\-verbose\fR
+Log debug details to stderr
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help
