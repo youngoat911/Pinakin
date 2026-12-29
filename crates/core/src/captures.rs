@@ -16,6 +16,7 @@ use crate::error::{Error, Result};
 pub enum CaptureKind {
     Screenshot,
     Recording,
+    Export,
 }
 
 /// A saved capture.
@@ -44,6 +45,7 @@ pub fn kind_of(path: &Path) -> Option<CaptureKind> {
     match path.extension()?.to_str()? {
         "png" | "jpg" => Some(CaptureKind::Screenshot),
         "mp4" => Some(CaptureKind::Recording),
+        "gif" => Some(CaptureKind::Export),
         _ => None,
     }
 }
@@ -96,7 +98,7 @@ pub fn list(dirs: &[&Path], kind: Option<CaptureKind>, limit: usize) -> Result<V
         .into_iter()
         .map(|f| {
             let (width, height) = match f.kind {
-                CaptureKind::Screenshot => match image::image_dimensions(&f.path) {
+                CaptureKind::Screenshot | CaptureKind::Export => match image::image_dimensions(&f.path) {
                     Ok((w, h)) => (Some(w), Some(h)),
                     Err(_) => (None, None),
                 },
@@ -130,6 +132,7 @@ mod tests {
     fn kinds_come_from_prefix_and_extension() {
         assert_eq!(kind_of(Path::new("/a/pinakin-x.png")), Some(CaptureKind::Screenshot));
         assert_eq!(kind_of(Path::new("/a/pinakin-x.jpg")), Some(CaptureKind::Screenshot));
+        assert_eq!(kind_of(Path::new("/a/pinakin-x.gif")), Some(CaptureKind::Export));
         assert_eq!(kind_of(Path::new("/a/pinakin-x.mp4")), Some(CaptureKind::Recording));
         assert_eq!(kind_of(Path::new("/a/other.png")), None);
         assert_eq!(kind_of(Path::new("/a/pinakin-x.txt")), None);
@@ -163,6 +166,13 @@ mod tests {
         let shots_only = list(&[&shots, &videos], Some(CaptureKind::Screenshot), 1).unwrap();
         assert_eq!(shots_only.len(), 1);
         assert_eq!(shots_only[0].id, "pinakin-b");
+
+        touch(&videos.join("pinakin-d.gif"), 5);
+        let with_gif = list(&[&shots, &videos], None, 10).unwrap();
+        assert_eq!(with_gif[0].id, "pinakin-d");
+        assert_eq!(with_gif[0].kind, CaptureKind::Export);
+        let shots_without_gif = list(&[&shots, &videos], Some(CaptureKind::Screenshot), 10).unwrap();
+        assert!(shots_without_gif.iter().all(|c| c.kind == CaptureKind::Screenshot));
     }
 
     #[test]

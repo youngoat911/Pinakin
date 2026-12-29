@@ -3,12 +3,14 @@
 use std::path::Path;
 
 use base64::Engine;
-use pinakin_core::Config;
-use pinakin_core::captures;
+use pinakin_core::export::{
+    DEFAULT_GIF_FPS, DEFAULT_GIF_WIDTH, ExportOptions, MAX_FPS, MAX_WIDTH, MIN_FPS, MIN_WIDTH,
+};
+use pinakin_core::{Config, Exported, captures};
 
 use crate::protocol::{
-    CaptureList, DEFAULT_FRAME_EDGE, DEFAULT_LIST_LIMIT, DisplayList, ErrorReply, FrameData, FrameList,
-    FramesArgs, ListArgs, MAX_FRAMES, MAX_LIST_LIMIT,
+    CaptureList, DEFAULT_FRAME_EDGE, DEFAULT_LIST_LIMIT, DisplayList, ErrorReply, ExportArgs, FrameData,
+    FrameList, FramesArgs, ListArgs, MAX_FRAMES, MAX_LIST_LIMIT,
 };
 use crate::server::State;
 
@@ -94,4 +96,67 @@ pub(crate) async fn extract_frames(args: FramesArgs, state: &State) -> Result<Fr
             })
             .collect(),
     })
+}
+
+pub(crate) fn validate_export_args(args: &ExportArgs) -> Result<ExportOptions, ErrorReply> {
+    let fps = args.fps.unwrap_or(DEFAULT_GIF_FPS);
+    if !(MIN_FPS..=MAX_FPS).contains(&fps) {
+        return Err(invalid(format!("fps must be between {MIN_FPS} and {MAX_FPS}")));
+    }
+    let width = args.width.unwrap_or(DEFAULT_GIF_WIDTH);
+    if !(MIN_WIDTH..=MAX_WIDTH).contains(&width) {
+        return Err(invalid(format!("width must be between {MIN_WIDTH} and {MAX_WIDTH}")));
+    }
+    Ok(ExportOptions { format: args.format, fps, width })
+}
+
+pub(crate) async fn export(args: ExportArgs, state: &State) -> Result<Exported, ErrorReply> {
+    let opts = validate_export_args(&args)?;
+    let config = Config::load(&state.opts.config_path)?;
+    let path = inside(&args.path, &config.output.video_dir)?;
+
+    let exported = tokio::task::spawn_blocking(move || pinakin_core::export::export_recording(&path, opts))
+        .await
+        .map_err(internal)??;
+    Ok(exported)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    #[test]
+    fn export_validation_checks_fps_and_width() {
+        let valid = ExportArgs { path: "a.mp4".into(), ..Default::default() };
+        assert_eq!(
+            validate_export_args(&valid).unwrap(),
+            ExportOptions { format: Default::default(), fps: 12, width: 800 }
+        );
+
+        let zero_fps = ExportArgs { fps: Some(0), ..valid.clone() };
+        assert_eq!(validate_export_args(&zero_fps).unwrap_err().code, "invalid_request");
+
+        let huge_fps = ExportArgs { fps: Some(61), ..valid.clone() };
+        assert_eq!(validate_export_args(&huge_fps).unwrap_err().code, "invalid_request");
+
+        let tiny_width = ExportArgs { width: Some(8), ..valid.clone() };
+        assert_eq!(validate_export_args(&tiny_width).unwrap_err().code, "invalid_request");
+
+        let huge_width = ExportArgs { width: Some(10000), ..valid };
+        assert_eq!(validate_export_args(&huge_width).unwrap_err().code, "invalid_request");
+    }
+
+    #[test]
+    fn export_rejects_path_outside_video_dir() {
+        let tmp = tempfile::tempdir().unwrap();
+        let videos = tmp.path().join("videos");
+        let outside = tmp.path().join("outside");
+        fs::create_dir_all(&videos).unwrap();
+        fs::create_dir_all(&outside).unwrap();
+        let file = outside.join("pinakin-x.mp4");
+        fs::write(&file, b"mp4").unwrap();
+
+        assert_eq!(inside(&file, &videos).unwrap_err().code, "path_not_allowed");
+    }
 }

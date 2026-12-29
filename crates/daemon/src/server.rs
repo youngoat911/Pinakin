@@ -301,6 +301,7 @@ async fn dispatch(client: &Client, request: Request, state: &State) -> Result<Re
         Request::ListDisplays => library::displays(state).await.map(Reply::Displays),
         Request::ListCaptures(args) => library::list_captures(args, state).await.map(Reply::Captures),
         Request::ExtractFrames(args) => library::extract_frames(args, state).await.map(Reply::Frames),
+        Request::Export(args) => library::export(args, state).await.map(Reply::Exported),
         Request::SetPrivateMode(args) => Ok(Reply::PrivateMode(set_private(args, state).await)),
         Request::SelectFreeze => select::freeze(client, state).await.map(Reply::Frozen),
         Request::SelectSave(args) => select::save(args, client, state).await.map(Reply::Screenshot),

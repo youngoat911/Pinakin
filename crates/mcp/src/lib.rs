@@ -110,6 +110,7 @@ pub struct FramesParams {
 pub enum Kind {
     Screenshot,
     Recording,
+    Export,
 }
 
 #[derive(Debug, Default, Deserialize, schemars::JsonSchema)]
@@ -429,6 +430,7 @@ impl Pinakin {
                     kind: p.kind.map(|k| match k {
                         Kind::Screenshot => CaptureKind::Screenshot,
                         Kind::Recording => CaptureKind::Recording,
+                        Kind::Export => CaptureKind::Export,
                     }),
                 };
                 let request = Request::ListCaptures(args);

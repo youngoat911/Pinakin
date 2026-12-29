@@ -14,6 +14,7 @@ pub mod displays;
 #[path = "unsupported/displays.rs"]
 pub mod displays;
 pub mod error;
+pub mod export;
 pub mod frames;
 pub mod geometry;
 pub mod paths;
@@ -29,5 +30,6 @@ pub mod screenshot;
 pub use config::{Config, ImageFormat};
 pub use desktop::Desktop;
 pub use error::{Error, Result};
+pub use export::{ExportFormat, ExportOptions, Exported};
 pub use geometry::{Area, Display, Rect, Target};
 pub use screenshot::{Capture, ShotOptions, take_screenshot};

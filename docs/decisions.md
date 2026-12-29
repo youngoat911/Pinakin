@@ -804,6 +804,15 @@ Pinakin opens as a bar of 500×172 with New, the mode, area or full screen, and 
 ### D123. How a version number is chosen
 PATCH for fixes only, MINOR for features and for anything users have to change after upgrading, and MAJOR, from 1.0.0 on, for changes that break config files, commands or MCP tools. Before 1.0.0 such a change raises MINOR. There are no beta versions: an rpm version can't contain `-`, `check-version.sh` doesn't read such names, and a dry run already gives testers every package. Each release's notes have the same parts: What's new, Fixes, Upgrading and For developers. The rules are in [releasing.md](releasing.md#choosing-the-version).
 
+## Exporting recordings
+
+### D129. GIF export via GStreamer + `image` (`gif` feature)
+`pinakin export FILE --format gif` decodes recordings with GStreamer (`filesrc ! decodebin ! videoconvert ! videorate ! appsink`, R5: no ffmpeg), pulling one RGBA sample at a time into `GifStreamWriter` without holding the whole recording in memory.
+
+**Encoder choice.** We enabled the `gif` feature on the `image` crate already in `Cargo.toml` (`MIT OR Apache-2.0`, wrapping `gif`, with no extra system packages). Using `GifEncoder::new_with_speed(..., 10)` gives a good balance between encoding speed, palette quality, and file size for screen recordings compared to slower speed=1 (much slower per-frame quantization for marginal size savings) or external tools like `gifski` (larger dependency footprint and GPL/AGPL considerations).
+
+**Timing and safe file creation.** GIF delays are stored in 10 ms centiseconds, so `DelayAccumulator` distributes remainder ticks across frames (e.g. alternating 80 ms and 90 ms at 12 fps) to avoid playback drift. Frames stream to a `NamedTempFile` in the recording's folder and are moved into place with `persist_noclobber` (`-2`, `-3` on collision), so an existing file is never overwritten and a failed export leaves no half-written file.
+
 ## Open issues
 
 - **O1. Hyprland is unchecked (R11).** `pinakin shot` has been checked on niri only. The user will check Hyprland after setting up dual boot, around 2026-12-18 to 2026-12-19. Each milestone also needs COSMIC.

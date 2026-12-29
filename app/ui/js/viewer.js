@@ -26,7 +26,9 @@ export async function viewCapture(path) {
   const find = () => state.captures.find((c) => c.path === path);
   if (!find()) await loadCaptures();
   const recording = /\.mp4$/.test(path);
-  const item = find() ?? { path, name: path.split('/').pop(), kind: recording ? 'recording' : 'screenshot' };
+  const isExport = /\.gif$/.test(path);
+  const kind = recording ? 'recording' : isExport ? 'export' : 'screenshot';
+  const item = find() ?? { path, name: path.split('/').pop(), kind };
   openViewer(item, find() ? state.captures : [item]);
 }
 
@@ -98,11 +100,12 @@ export function openViewer(item, items) {
   async function show() {
     const c = list[at];
     const recording = c.kind === 'recording';
+    const isScreenshot = c.kind === 'screenshot';
     clear();
     name.textContent = c.name;
     describe(c, c.width, c.height);
-    copy.hidden = recording;
-    draw.hidden = recording;
+    copy.hidden = !isScreenshot;
+    draw.hidden = !isScreenshot;
     draw.disabled = true; // until the image is there
     back.disabled = at === 0;
     next.disabled = at === list.length - 1;
@@ -183,7 +186,7 @@ export function openViewer(item, items) {
     else if (e.key === 'ArrowRight' && !inVideo) step(1);
     else if (e.key === 'Delete') remove();
     else if (e.key.toLowerCase() === 'd' && !ctrl && !e.altKey && !draw.hidden) startDrawing();
-    else if (ctrl && e.key.toLowerCase() === 'c' && list[at].kind !== 'recording') copyImage(list[at].path);
+    else if (ctrl && e.key.toLowerCase() === 'c' && list[at].kind === 'screenshot') copyImage(list[at].path);
     else return;
     e.preventDefault();
   }

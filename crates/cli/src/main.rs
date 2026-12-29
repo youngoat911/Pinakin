@@ -2,11 +2,11 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
-use pinakin_core::{ImageFormat, Rect};
+use pinakin_core::{ExportFormat, ImageFormat, Rect};
 use pinakin_daemon::client::{self, ClientError, START_TIMEOUT};
 use pinakin_daemon::protocol::{
-    ActivityKind, Client, ClientKind, PrivateArgs, RecordArgs, Reply, Request, Response, ScreenshotArgs,
-    StopArgs,
+    ActivityKind, Client, ClientKind, ExportArgs, PrivateArgs, RecordArgs, Reply, Request, Response,
+    ScreenshotArgs, StopArgs,
 };
 use pinakin_daemon::server::{self, Options, Started};
 
@@ -28,6 +28,8 @@ enum Command {
     Shot(ShotArgs),
     /// Start a recording, or stop the one that is running. Starts the daemon if needed.
     Toggle(ToggleArgs),
+    /// Export a recording to another format (e.g. GIF). Starts the daemon if needed.
+    Export(ExportCliArgs),
     /// Turn private mode on or off; without an argument, switch it. While it
     /// is on, nothing is captured.
     Private {
@@ -87,6 +89,38 @@ struct ToggleArgs {
     dir: Option<PathBuf>,
 }
 
+#[derive(Debug, Clone, Copy, ValueEnum)]
+enum CliExportFormat {
+    Gif,
+}
+
+impl From<CliExportFormat> for ExportFormat {
+    fn from(f: CliExportFormat) -> Self {
+        match f {
+            CliExportFormat::Gif => ExportFormat::Gif,
+        }
+    }
+}
+
+#[derive(Debug, Args)]
+struct ExportCliArgs {
+    /// Path to a recording in the video folder.
+    #[arg(value_name = "FILE")]
+    file: PathBuf,
+
+    /// Output format.
+    #[arg(long, value_enum, default_value_t = CliExportFormat::Gif)]
+    format: CliExportFormat,
+
+    /// Frames per second, 1 to 60 (default 12).
+    #[arg(long, value_name = "N")]
+    fps: Option<u32>,
+
+    /// Maximum width in pixels, 16 to 8192 (default 800).
+    #[arg(long, value_name = "PX")]
+    width: Option<u32>,
+}
+
 fn parse_fps(s: &str) -> Result<u32, String> {
     let fps: u32 = s.parse().map_err(|_| format!("not a number: {s:?}"))?;
     pinakin_core::config::check_fps(fps)
@@ -128,6 +162,7 @@ async fn main() -> ExitCode {
     match cli.command {
         Command::Shot(args) => shot(args, cli.verbose).await,
         Command::Toggle(args) => toggle(args, cli.verbose).await,
+        Command::Export(args) => export(args, cli.verbose).await,
         Command::Private { state } => private(state, cli.verbose).await,
         Command::Mcp => mcp(cli.verbose).await,
         Command::Daemon => daemon().await,
@@ -222,6 +257,37 @@ async fn toggle(args: ToggleArgs, verbose: bool) -> ExitCode {
                 r.path.display(),
                 r.duration_secs,
                 r.size_bytes
+            );
+            ExitCode::SUCCESS
+        }
+        Ok(Response::Ok(other)) => fail("daemon_protocol", format!("unexpected reply {other:?}")),
+        Ok(Response::Error(e)) => fail(&e.code, e.message),
+        Err(e) => fail(e.code(), e),
+    }
+}
+
+async fn export(args: ExportCliArgs, verbose: bool) -> ExitCode {
+    let socket = match socket() {
+        Ok(s) => s,
+        Err(code) => return code,
+    };
+    let path = match std::path::absolute(&args.file) {
+        Ok(p) => p,
+        Err(e) => return fail("io", format!("resolving {}: {e}", args.file.display())),
+    };
+    let request =
+        Request::Export(ExportArgs { path, format: args.format.into(), fps: args.fps, width: args.width })
+            .by(me());
+    let response = client::call_or_start(&socket, &request, || spawn_daemon(verbose), START_TIMEOUT).await;
+    match response {
+        Ok(Response::Ok(Reply::Exported(exported))) => {
+            println!(
+                "{} ({}x{}, {} frames, {} bytes)",
+                exported.path.display(),
+                exported.width,
+                exported.height,
+                exported.frames,
+                exported.size_bytes
             );
             ExitCode::SUCCESS
         }

@@ -5,13 +5,14 @@
 ```sh
 pinakin shot        # take a screenshot
 pinakin toggle      # start or stop a recording
+pinakin export FILE --format gif  # export a recording as a GIF
 pinakin private     # switch private mode (or: private on | private off)
 pinakin daemon      # run the background service
 pinakin mcp         # run the MCP server for agents
 pinakin status      # show daemon and recording state
 ```
 
-`shot` and `toggle` take `--display NAME` or `--region X,Y,W,H` (compositor coordinates). `toggle` also takes `--fps N` (1 to 120). Without `--display` or `--region`, `toggle` records the monitor you choose in the portal dialog. After the first time, Pinakin remembers your choice and skips the dialog. Recordings are saved as MP4 (H.264) in `~/Videos/Pinakin/`.
+`shot` and `toggle` take `--display NAME` or `--region X,Y,W,H` (compositor coordinates). `toggle` also takes `--fps N` (1 to 120). `export` takes `--format gif`, `--fps N` (default 12), and `--width PX` (default 800), saving the exported file next to the recording without modifying the original. Without `--display` or `--region`, `toggle` records the monitor you choose in the portal dialog. After the first time, Pinakin remembers your choice and skips the dialog. Recordings are saved as MP4 (H.264) in `~/Videos/Pinakin/`.
 
 Display- and region-scoped recordings require the portal to report the shared monitor's position and size; otherwise they fail with `source_unverified`. Scoped screenshots, and areas selected with `pinakin-app --select`, are unavailable when display scales differ or cannot be determined, because their crop cannot be verified safely.
 

@@ -50,7 +50,12 @@ export function mount(root) {
     fill(chipsHost,
       chipGroup({
         label: 'Kind', value: filters.kind,
-        options: [{ value: 'all', label: 'All' }, { value: 'screenshot', label: 'Screenshots' }, { value: 'recording', label: 'Recordings' }],
+        options: [
+          { value: 'all', label: 'All' },
+          { value: 'screenshot', label: 'Screenshots' },
+          { value: 'recording', label: 'Recordings' },
+          { value: 'export', label: 'Exports' },
+        ],
         onChange: (v) => { filters.kind = v; render(); },
       }),
       chipDivider(),
@@ -75,8 +80,12 @@ export function mount(root) {
   function render() {
     const all = state.captures;
     const shots = all.filter((c) => c.kind === 'screenshot').length;
+    const recordings = all.filter((c) => c.kind === 'recording').length;
+    const exports = all.filter((c) => c.kind === 'export').length;
     caption.textContent = state.capturesLoaded
-      ? `${plural(shots, 'screenshot', 'screenshots')} and ${plural(all.length - shots, 'recording', 'recordings')}`
+      ? exports > 0
+        ? `${plural(shots, 'screenshot', 'screenshots')}, ${plural(recordings, 'recording', 'recordings')} and ${plural(exports, 'export', 'exports')}`
+        : `${plural(shots, 'screenshot', 'screenshots')} and ${plural(recordings, 'recording', 'recordings')}`
       : 'Loading…';
 
     if (state.capturesError) {

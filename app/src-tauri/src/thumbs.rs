@@ -51,7 +51,9 @@ pub fn cache_path(dir: &Path, file: &Path) -> Result<PathBuf> {
 fn picture(file: &Path) -> Result<DynamicImage> {
     let fail = |e: String| UiError::new("thumbnail_failed", format!("{}: {e}", file.display()));
     match captures::kind_of(file) {
-        Some(CaptureKind::Screenshot) => image::open(file).map_err(|e| fail(e.to_string())),
+        Some(CaptureKind::Screenshot | CaptureKind::Export) => {
+            image::open(file).map_err(|e| fail(e.to_string()))
+        }
         Some(CaptureKind::Recording) => {
             let mut last = String::new();
             for at in RECORDING_AT {

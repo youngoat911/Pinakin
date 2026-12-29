@@ -84,6 +84,7 @@ fn summary(reply: &Reply) -> Value {
         }
         Reply::Captures(c) => json!({"paths": c.captures.iter().map(|c| &c.path).collect::<Vec<_>>()}),
         Reply::Frames(f) => json!({"frames": f.frames.len()}),
+        Reply::Exported(e) => serde_json::to_value(e).unwrap_or(Value::Null),
         Reply::PrivateMode(p) => {
             json!({"on": p.on, "stopped": p.stopped.as_ref().map(|s| &s.path)})
         }

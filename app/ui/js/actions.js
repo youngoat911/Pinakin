@@ -23,7 +23,7 @@ export const view = (path) => emit('view', path);
 export function savedActions(path) {
   return [
     { label: 'Open', icon: 'gallery', run: () => view(path) },
-    /\.mp4$/.test(path)
+    /\.(mp4|gif)$/.test(path)
       ? { label: 'Show in folder', icon: 'folder', run: () => showInFolder(path) }
       : { label: 'Copy image', icon: 'copy', run: () => copyImage(path) },
   ];
@@ -134,9 +134,15 @@ export async function openPlace(place) {
 /** Asks, then deletes a capture. Resolves `true` when it was deleted. */
 export async function deleteCapture(item) {
   const recording = item.kind === 'recording';
-  const folder = recording ? state.settings?.video_dir : state.settings?.screenshot_dir;
+  const isExport = item.kind === 'export';
+  const folder = recording || isExport ? state.settings?.video_dir : state.settings?.screenshot_dir;
+  const title = recording
+    ? 'Delete this recording?'
+    : isExport
+      ? 'Delete this export?'
+      : 'Delete this screenshot?';
   const ok = await confirmDialog({
-    title: recording ? 'Delete this recording?' : 'Delete this screenshot?',
+    title,
     body: `${item.name} will be deleted from ${folder ?? 'its folder'}. You can’t undo this.`,
     confirm: 'Delete',
     icon: 'trash',

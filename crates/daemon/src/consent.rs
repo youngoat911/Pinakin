@@ -46,6 +46,7 @@ fn approval_subject(client: &Client, request: &Request) -> Option<String> {
         }
         Request::ListCaptures(_) => "list your screenshots and recordings".to_owned(),
         Request::ExtractFrames(a) => format!("see frames of the recording {}", a.path.display()),
+        Request::Export(a) => format!("export the recording {} as {}", a.path.display(), a.format),
         Request::Status
         | Request::RecordStop(_)
         | Request::ListDisplays
@@ -66,6 +67,7 @@ fn validate_for_approval(request: &Request) -> Result<(), ErrorReply> {
         Request::RecordStart(args) => crate::recording::validate_args(args),
         Request::ListCaptures(args) => crate::library::validate_list_args(args).map(|_| ()),
         Request::ExtractFrames(args) => crate::library::validate_frame_args(args).map(|_| ()),
+        Request::Export(args) => crate::library::validate_export_args(args).map(|_| ()),
         _ => Ok(()),
     }
 }

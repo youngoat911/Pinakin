@@ -10,7 +10,8 @@
 use std::path::PathBuf;
 
 use pinakin_core::captures::{CaptureInfo, CaptureKind};
-use pinakin_core::{Area, Capture, Display, ImageFormat, Rect};
+use pinakin_core::export::ExportFormat;
+use pinakin_core::{Area, Capture, Display, Exported, ImageFormat, Rect};
 use serde::{Deserialize, Serialize};
 
 /// Largest request the daemon reads, in bytes.
@@ -26,6 +27,7 @@ pub enum Request {
     ListDisplays,
     ListCaptures(ListArgs),
     ExtractFrames(FramesArgs),
+    Export(ExportArgs),
     SetPrivateMode(PrivateArgs),
     /// Drag-to-select (D98): the whole desktop, frozen for the overlay.
     SelectFreeze,
@@ -46,6 +48,7 @@ impl Request {
             Request::ListDisplays => "list_displays",
             Request::ListCaptures(_) => "list_captures",
             Request::ExtractFrames(_) => "extract_frames",
+            Request::Export(_) => "export",
             Request::SetPrivateMode(_) => "set_private_mode",
             Request::SelectFreeze => "select_freeze",
             Request::SelectSave(_) => "select_save",
@@ -149,6 +152,23 @@ pub struct FramesArgs {
     pub max_edge: Option<u32>,
 }
 
+/// Arguments for exporting a recording to another format.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ExportArgs {
+    /// A recording inside the configured video folder.
+    pub path: PathBuf,
+    /// Output format; default `gif`.
+    #[serde(default)]
+    pub format: ExportFormat,
+    /// Frames per second; default 12.
+    #[serde(default)]
+    pub fps: Option<u32>,
+    /// Maximum width in pixels; default 800.
+    #[serde(default)]
+    pub width: Option<u32>,
+}
+
 /// Arguments for a screenshot. Unset fields use the config file.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -240,6 +260,7 @@ pub enum Reply {
     Displays(DisplayList),
     Captures(CaptureList),
     Frames(FrameList),
+    Exported(Exported),
     PrivateMode(PrivateState),
     Frozen(Frozen),
     /// `removed` is false if the frame was already gone.
@@ -419,6 +440,24 @@ mod tests {
             })
         );
         assert!(serde_json::from_str::<Request>(r#"{"cmd":"extract_frames","path":"/a"}"#).is_err());
+
+        let req: Request =
+            serde_json::from_str(r#"{"cmd":"export","path":"/v/a.mp4","format":"gif","fps":12,"width":800}"#)
+                .unwrap();
+        assert_eq!(
+            req,
+            Request::Export(ExportArgs {
+                path: "/v/a.mp4".into(),
+                format: ExportFormat::Gif,
+                fps: Some(12),
+                width: Some(800),
+            })
+        );
+        let req: Request = serde_json::from_str(r#"{"cmd":"export","path":"/v/a.mp4"}"#).unwrap();
+        assert_eq!(req, Request::Export(ExportArgs { path: "/v/a.mp4".into(), ..Default::default() }));
+        assert!(
+            serde_json::from_str::<Request>(r#"{"cmd":"export","path":"/v/a.mp4","format":"avi"}"#).is_err()
+        );
     }
 
     #[test]
