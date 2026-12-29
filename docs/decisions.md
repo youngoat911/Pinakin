@@ -804,6 +804,58 @@ Pinakin opens as a bar of 500×172 with New, the mode, area or full screen, and 
 ### D123. How a version number is chosen
 PATCH for fixes only, MINOR for features and for anything users have to change after upgrading, and MAJOR, from 1.0.0 on, for changes that break config files, commands or MCP tools. Before 1.0.0 such a change raises MINOR. There are no beta versions: an rpm version can't contain `-`, `check-version.sh` doesn't read such names, and a dry run already gives testers every package. Each release's notes have the same parts: What's new, Fixes, Upgrading and For developers. The rules are in [releasing.md](releasing.md#choosing-the-version).
 
+### D124. Exercise real capture on a disposable Wayland desktop (#47)
+
+Run `scripts/headless-capture.sh` in a fresh Linux container as a regular user.
+Use a private session bus, a temporary home and one virtual Sway output. Never
+mount a host display socket or session bus. The script grants screenshot access
+to the unnamed host application in that temporary permission store only.
+Sway is a test fixture. This does not test a physical GPU, desktop prompts,
+monitor selection or the supported compositors. Keep the manual release checks.
+
+The following setup was tested on Debian trixie arm64 with newer packages
+from sid. From the checkout, start a disposable build container:
+
+```sh
+docker run --init --rm -it -v "$PWD:/src:ro" rust:trixie bash
+```
+
+Inside the container:
+
+```sh
+export DEBIAN_FRONTEND=noninteractive
+apt-get update
+apt-get install -y --no-install-recommends pkg-config dbus-daemon ffmpeg \
+  sway swaybg grim xdg-desktop-portal xdg-desktop-portal-gtk xdg-desktop-portal-wlr \
+  pipewire wireplumber libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
+  gstreamer1.0-pipewire gstreamer1.0-plugins-{base,good,bad,ugly} gstreamer1.0-libav
+echo 'deb http://deb.debian.org/debian sid main' > /etc/apt/sources.list.d/unstable.list
+apt-get update
+apt-get install -y --no-install-recommends -t sid sway xdg-desktop-portal-wlr \
+  pipewire wireplumber gstreamer1.0-pipewire libgstreamer1.0-0 libgstreamer-plugins-base1.0-0
+cd /src
+CARGO_TARGET_DIR=/tmp/build cargo build --locked -p pinakin-cli
+install /tmp/build/debug/pinakin /usr/local/bin/
+useradd -m tester
+runuser -u tester -- scripts/headless-capture.sh
+```
+
+The GTK backend provides the access interface. With Sway 1.10 and the wlr
+backend 0.7.1, screenshots worked but recording failed during format negotiation.
+Sway 1.12, wlr 0.9.0, PipeWire 1.6.12 and GStreamer 1.28 worked together.
+A moving test pattern keeps the output changing. The check reads the actual
+PNG dimensions and MP4 video duration with ffprobe. It fails on a missing file,
+a size other than 800 by 600, or a duration outside 2.5 to 4 seconds.
+A successful toggle alone can leave a video only one frame long.
+
+On Docker Desktop for Mac (arm64), screenshots were consistent. Recording
+was intermittent even with the moving pattern. In three runs, ffprobe reported
+0.033, 3.033 and 0.033 seconds. Both short recordings failed the check.
+The cause is still open. For a screenshot gate use
+`runuser -u tester -- scripts/headless-capture.sh --shot-only`.
+Keep the full run as a diagnostic until recording is reliable. Neither mode
+reads a real desktop. Both delete the test files when they finish.
+
 ## Open issues
 
 - **O1. Hyprland is unchecked (R11).** `pinakin shot` has been checked on niri only. The user will check Hyprland after setting up dual boot, around 2026-12-18 to 2026-12-19. Each milestone also needs COSMIC.
