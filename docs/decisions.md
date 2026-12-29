@@ -848,13 +848,20 @@ PNG dimensions and MP4 video duration with ffprobe. It fails on a missing file,
 a size other than 800 by 600, or a duration outside 2.5 to 4 seconds.
 A successful toggle alone can leave a video only one frame long.
 
-On Docker Desktop for Mac (arm64), screenshots were consistent. Recording
-was intermittent even with the moving pattern. In three runs, ffprobe reported
-0.033, 3.033 and 0.033 seconds. Both short recordings failed the check.
-The cause is still open. For a screenshot gate use
+On Docker Desktop for Mac (arm64), a damaged first buffer sometimes had
+timestamp zero. The next timestamp was already minutes ahead. GStreamer
+waited for that frame before Pinakin could apply its own timestamps, leaving
+a one frame MP4. Set `stream.is-live = false` in the temporary PipeWire client
+configuration so the source skips that wait. Use `node.always-process = true`
+to keep the test stream processing during startup. With just the timestamp
+change, one run still stopped at 2.13 seconds. Pinakin still records the real
+stream from the virtual output. The normal desktop configuration is untouched.
+
+Check motion too. FFmpeg decodes two frames per second and the check requires
+at least three different frame checksums. A frozen video can otherwise pass
+the duration check. For screenshots alone, run
 `runuser -u tester -- scripts/headless-capture.sh --shot-only`.
-Keep the full run as a diagnostic until recording is reliable. Neither mode
-reads a real desktop. Both delete the test files when they finish.
+Both modes delete their temporary files when they finish.
 
 ## Open issues
 

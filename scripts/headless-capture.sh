@@ -47,6 +47,10 @@ gdbus call --session --dest org.freedesktop.impl.portal.PermissionStore \
     --object-path /org/freedesktop/impl/portal/PermissionStore \
     --method org.freedesktop.impl.portal.PermissionStore.SetPermission \
     screenshot true screenshot "''" "['yes']"
+# The first headless frame can have a zero timestamp, followed by compositor
+# uptime. Avoid waiting for that jump before Pinakin timestamps incoming frames.
+mkdir -p "$XDG_CONFIG_HOME/pipewire/client.conf.d"
+echo 'stream.properties = { stream.is-live = false node.always-process = true }' > "$XDG_CONFIG_HOME/pipewire/client.conf.d/90-headless.conf"
 pinakin daemon &
 for _ in {1..100}; do
     if pinakin status | grep -q 'daemon: running'; then break; fi
@@ -74,4 +78,9 @@ test -s "${video[0]}"
 seconds=$(ffprobe -v error -select_streams v:0 -show_entries stream=duration -of csv=p=0 "${video[0]}")
 echo "Video duration: $seconds"
 awk -v s="$seconds" 'BEGIN {exit !(s >= 2.5 && s <= 4)}'
+# A repeated still frame can have the right duration. Check for motion too.
+ffmpeg -v error -xerror -i "${video[0]}" -map 0:v:0 -vf fps=2 -f framecrc - |
+    awk -F, '/^0,/ { frames[$6] = 1 } END { if (length(frames) < 3) {
+        print "Expected at least three distinct frames" > "/dev/stderr"; exit 1
+    } }'
 SESSION
