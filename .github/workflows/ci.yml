@@ -100,3 +100,20 @@ jobs:
             target/release/pinakin.exe
           if-no-files-found: error
           retention-days: 14
+
+      - name: Add the Intel Mac target
+        if: github.workflow == 'CI' && matrix.os == 'macos-26'
+        run: rustup target add x86_64-apple-darwin
+
+      - name: Build the CLI for Intel Macs
+        if: github.workflow == 'CI' && matrix.os == 'macos-26'
+        run: cargo build --release --locked --target x86_64-apple-darwin -p pinakin-cli
+
+      - name: Upload the Intel Mac test build
+        if: github.workflow == 'CI' && matrix.os == 'macos-26'
+        uses: actions/upload-artifact@v7
+        with:
+          name: pinakin-macos-x86_64
+          path: target/x86_64-apple-darwin/release/pinakin
+          if-no-files-found: error
+          retention-days: 14
