@@ -6,7 +6,7 @@ use pinakin_core::{ImageFormat, Rect};
 use pinakin_daemon::client::{self, ClientError, START_TIMEOUT};
 use pinakin_daemon::protocol::{
     ActivityKind, Client, ClientKind, PrivateArgs, RecordArgs, Reply, Request, Response, ScreenshotArgs,
-    StopArgs,
+    Status, StopArgs,
 };
 use pinakin_daemon::server::{self, Options, Started};
 
@@ -39,7 +39,11 @@ enum Command {
     /// Run the background service that owns all capture.
     Daemon,
     /// Show whether the daemon is running.
-    Status,
+    Status {
+        /// Print one JSON object, for scripts and status bars.
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
@@ -131,7 +135,7 @@ async fn main() -> ExitCode {
         Command::Private { state } => private(state, cli.verbose).await,
         Command::Mcp => mcp(cli.verbose).await,
         Command::Daemon => daemon().await,
-        Command::Status => status().await,
+        Command::Status { json } => status(json).await,
     }
 }
 
@@ -270,12 +274,32 @@ async fn mcp(verbose: bool) -> ExitCode {
     }
 }
 
-async fn status() -> ExitCode {
+/// What `status --json` prints while the daemon runs.
+fn status_json(s: &Status) -> serde_json::Value {
+    serde_json::json!({
+        "running": true,
+        "pid": s.pid,
+        "version": s.version,
+        "private_mode": s.private_mode,
+        "recordings": s.recordings,
+    })
+}
+
+/// What `status --json` prints when the daemon isn't running.
+fn not_running_json() -> serde_json::Value {
+    serde_json::json!({ "running": false })
+}
+
+async fn status(json: bool) -> ExitCode {
     let socket = match socket() {
         Ok(s) => s,
         Err(code) => return code,
     };
     match client::call(&socket, &Request::Status.by(me())).await {
+        Ok(Response::Ok(Reply::Status(s))) if json => {
+            println!("{}", status_json(&s));
+            ExitCode::SUCCESS
+        }
         Ok(Response::Ok(Reply::Status(s))) => {
             println!("daemon: running (pid {}, version {})", s.pid, s.version);
             println!("uptime: {} s", s.uptime_secs);
@@ -305,7 +329,11 @@ async fn status() -> ExitCode {
         Ok(Response::Ok(other)) => fail("daemon_protocol", format!("unexpected reply {other:?}")),
         Ok(Response::Error(e)) => fail(&e.code, e.message),
         Err(ClientError::NotRunning) => {
-            println!("daemon: not running");
+            if json {
+                println!("{}", not_running_json());
+            } else {
+                println!("daemon: not running");
+            }
             ExitCode::FAILURE
         }
         Err(e) => fail(e.code(), e),
@@ -353,5 +381,47 @@ async fn shutdown_signal() {
         _ = brk.recv() => {}
         _ = close.recv() => {}
         _ = shutdown.recv() => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pinakin_daemon::protocol::ActiveRecording;
+    use serde_json::json;
+
+    fn made_up(recordings: Vec<ActiveRecording>) -> Status {
+        Status {
+            version: "1.2.3".into(),
+            pid: 42,
+            uptime_secs: 5,
+            captures_pending: 0,
+            recordings,
+            private_mode: true,
+            active: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn json_without_a_recording() {
+        assert_eq!(
+            status_json(&made_up(Vec::new())),
+            json!({"running": true, "pid": 42, "version": "1.2.3", "private_mode": true, "recordings": []})
+        );
+    }
+
+    #[test]
+    fn json_with_a_recording() {
+        let recording =
+            ActiveRecording { id: "clip".into(), path: "/tmp/clip.mp4".into(), fps: 30, elapsed_secs: 1.5 };
+        assert_eq!(
+            status_json(&made_up(vec![recording]))["recordings"],
+            json!([{"id": "clip", "path": "/tmp/clip.mp4", "fps": 30, "elapsed_secs": 1.5}])
+        );
+    }
+
+    #[test]
+    fn json_when_not_running() {
+        assert_eq!(not_running_json(), json!({"running": false}));
     }
 }

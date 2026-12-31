@@ -15,6 +15,26 @@ pinakin status      # show daemon and recording state
 
 Display- and region-scoped recordings require the portal to report the shared monitor's position and size; otherwise they fail with `source_unverified`. Scoped screenshots, and areas selected with `pinakin-app --select`, are unavailable when display scales differ or cannot be determined, because their crop cannot be verified safely.
 
+## Status for scripts
+
+`pinakin status --json` prints one JSON object. It does not start the daemon.
+
+```sh
+pinakin status --json
+```
+
+While the daemon runs, it exits with 0:
+
+```json
+{"pid":69370,"private_mode":false,"recordings":[],"running":true,"version":"0.2.0"}
+```
+
+When the daemon isn't running, it prints this and exits with 1:
+
+```json
+{"running":false}
+```
+
 ## The desktop app
 
 ```sh
