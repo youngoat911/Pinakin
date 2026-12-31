@@ -10,7 +10,7 @@ use pinakin_daemon::protocol::{
 };
 use pinakin_daemon::server::{self, Options, Started};
 
-/// Wayland screen recorder and screenshot tool.
+/// Screen recorder and screenshot tool.
 #[derive(Debug, Parser)]
 #[command(name = "pinakin", version)]
 struct Cli {
@@ -62,7 +62,7 @@ struct ShotArgs {
     #[arg(long, value_name = "png|jpeg")]
     format: Option<ImageFormat>,
 
-    /// Output folder (default from config, else $XDG_PICTURES_DIR/Pinakin).
+    /// Output folder (default from config, else Pinakin in your Pictures folder).
     #[arg(long, value_name = "DIR")]
     dir: Option<PathBuf>,
 }
@@ -82,7 +82,7 @@ struct ToggleArgs {
     #[arg(long, value_parser = parse_fps)]
     fps: Option<u32>,
 
-    /// Output folder (default from config, else $XDG_VIDEOS_DIR/Pinakin).
+    /// Output folder (default from config, else Pinakin in your Videos folder; Movies on macOS).
     #[arg(long, value_name = "DIR")]
     dir: Option<PathBuf>,
 }
@@ -353,5 +353,26 @@ async fn shutdown_signal() {
         _ = brk.recv() => {}
         _ = close.recv() => {}
         _ = shutdown.recv() => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use clap::CommandFactory;
+
+    use super::*;
+
+    #[test]
+    fn help_has_no_xdg_variables() {
+        fn check(command: &mut clap::Command) {
+            let help = command.render_long_help().to_string();
+            assert!(!help.contains("XDG_"), "{help}");
+            for subcommand in command.get_subcommands_mut() {
+                check(subcommand);
+            }
+        }
+        let mut command = Cli::command();
+        command.build();
+        check(&mut command);
     }
 }
