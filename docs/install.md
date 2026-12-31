@@ -144,6 +144,36 @@ silicon, `arm64`) with Xcode Command Line Tools and Rust 1.101.0
    example `kill 12345`. If it says `daemon: not running`, there is nothing to
    stop.
 
+### Try the CI test build
+
+CI uploads an unsigned test build of the CLI for Apple silicon, so you can try it without installing Rust. It is not a release.
+
+1. Sign in to GitHub, open the latest successful [CI run on `main`](https://github.com/youngoat911/pinakin/actions/workflows/ci.yml?query=branch%3Amain) and download `pinakin-macos-arm64`. Builds are kept for 14 days.
+2. Unzip it (Safari may do this for you). In Terminal, go to the folder with the file and run:
+
+   ```sh
+   chmod +x pinakin
+   ./pinakin --version
+   ```
+
+3. If macOS blocks it (`zsh: killed`, or a "Not Opened" popup), click **Done**, remove the quarantine flag from this one file and run it again. Don't turn off Gatekeeper.
+
+   ```sh
+   xattr -d com.apple.quarantine pinakin
+   ./pinakin --version
+   ```
+
+4. Try the daemon, then stop it with the pid that `status` prints:
+
+   ```sh
+   ./pinakin private on
+   ./pinakin status
+   ./pinakin private off
+   kill PID
+   ```
+
+Tested on macOS 27.2.1 (Apple silicon) with Safari 27.2.
+
 ## The daemon
 
 The daemon owns the screen capture. You don't start it yourself: the CLI,
