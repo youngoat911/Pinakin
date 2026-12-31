@@ -29,6 +29,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: Check that the versions agree
+        run: packaging/check-version.sh
+
       - name: Install system packages
         run: |
           sudo apt-get update -q

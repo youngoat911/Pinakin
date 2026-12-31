@@ -41,7 +41,7 @@ for crate in pinakin-core pinakin-daemon pinakin-mcp pinakin-cli pinakin-app; do
 done
 check "$spec: Version" "$(sed -n 's/^Version:[[:space:]]*//p' "$spec")"
 # The newest entry is the first: "* Wed Dec 23 2026 Name <email> - 0.1.0-1".
-changelog="$(sed -n '/^%changelog/,$ { /^\* / { s/.* - \([^ ]*\)$/\1/p; q } }' "$spec")"
+changelog="$(sed -n '/^%changelog/,$ { /^\* / { s/.* - \([^ ]*\)$/\1/p; q; }; }' "$spec")"
 check "$spec: newest %changelog entry" "${changelog%-*}"
 check "packaging/arch/PKGBUILD: pkgver" "$(sed -n 's/^pkgver=//p' packaging/arch/PKGBUILD)"
 # README.md's install commands link to the release's files (D111): every
