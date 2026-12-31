@@ -157,3 +157,6 @@ Contributions are welcome. [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) sets you
 ## License
 
 Pinakin is licensed under either of [Apache License 2.0](LICENSE-APACHE) or [MIT](LICENSE-MIT), at your option. The packages don't bundle GStreamer or any encoder: they use your distro's, under those packages' own licences.
+
+See [Troubleshooting](docs/troubleshooting.md) for what each error code means and what to do about it.
+
