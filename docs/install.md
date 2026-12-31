@@ -144,6 +144,21 @@ silicon, `arm64`) with Xcode Command Line Tools and Rust 1.101.0
    example `kill 12345`. If it says `daemon: not running`, there is nothing to
    stop.
 
+### Where Pinakin keeps its files
+
+| What | Path on macOS |
+| --- | --- |
+| Config | `~/Library/Application Support/pinakin/config.toml` |
+| Audit log | `~/Library/Application Support/pinakin/audit.jsonl` |
+| Approvals | `~/Library/Application Support/pinakin/approvals.json` |
+| Socket and lock file | `~/Library/Caches/pinakin/run/daemon.sock` and `daemon.lock` |
+| Screenshots | `~/Pictures/Pinakin/` |
+| Recordings | `~/Movies/Pinakin/` |
+
+Screen capture doesn't work on macOS yet, so nothing is saved in the
+screenshot or recording folders. There is no approval prompt on macOS yet
+either, so `approvals.json` isn't created.
+
 ## The daemon
 
 The daemon owns the screen capture. You don't start it yourself: the CLI,

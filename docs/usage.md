@@ -49,7 +49,7 @@ Keybinds for each compositor: [compositors.md](compositors.md).
 
 ## Configuration
 
-Settings live in `~/.config/pinakin/config.toml`. The app's Settings page edits the same file.
+Settings live in `~/.config/pinakin/config.toml`. The app's Settings page edits the same file. That is the Linux path; for macOS, see [where Pinakin keeps its files](install.md#where-pinakin-keeps-its-files).
 
 ```toml
 [output]
