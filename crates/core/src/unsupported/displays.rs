@@ -1,5 +1,5 @@
 //! The monitor layout, on systems without a backend yet (D113). On Linux it
-//! comes from Wayland (`displays.rs`).
+//! comes from Wayland (`displays.rs`), and on Windows from `windows/displays.rs`.
 
 use crate::error::{Error, Result};
 use crate::geometry::Display;

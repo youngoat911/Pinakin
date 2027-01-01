@@ -31,8 +31,8 @@ pub const DEFAULT_LATEST: u32 = 5;
 pub const MAX_LATEST: u32 = 20;
 
 const INSTRUCTIONS: &str = "\
-Pinakin captures this Linux desktop (Wayland) so you can see what is on screen, \
-for example the UI you are working on. Coordinates are compositor logical \
+Pinakin captures this desktop so you can see what is on screen, for example \
+the UI you are working on. Coordinates are compositor logical \
 coordinates, the same as `list_displays` reports; call it first to find monitor \
 names and positions. Always pass a `display` or a `region`: captures without one \
 fail with `scope_denied` unless the user allowed full-display capture. The user \

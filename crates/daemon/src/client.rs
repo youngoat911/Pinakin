@@ -24,6 +24,9 @@ pub enum ClientError {
     Unavailable(Duration),
     #[error("could not start the daemon: {0}")]
     Spawn(#[source] io::Error),
+    /// On Windows, another user may be serving the daemon's pipe (D146).
+    #[error("{0}, so Pinakin sent nothing; end that process or restart Windows, then try again")]
+    Untrusted(String),
     #[error("talking to the daemon failed: {0}")]
     Io(#[from] io::Error),
     #[error("invalid reply from the daemon: {0}")]
@@ -37,6 +40,7 @@ impl ClientError {
             ClientError::NotRunning | ClientError::Unavailable(_) | ClientError::Spawn(_) => {
                 "daemon_unavailable"
             }
+            ClientError::Untrusted(_) => "daemon_untrusted",
             ClientError::Io(_) | ClientError::Protocol(_) => "daemon_protocol",
         }
     }
@@ -143,9 +147,10 @@ pub fn systemd_can_serve(
 }
 
 async fn connect(socket: &Path) -> Result<ClientStream, ClientError> {
-    transport::connect(socket)
-        .await
-        .map_err(|e| if transport::is_not_running(&e) { ClientError::NotRunning } else { ClientError::Io(e) })
+    transport::connect(socket).await.map_err(|e| match e {
+        ClientError::Io(e) if transport::is_not_running(&e) => ClientError::NotRunning,
+        e => e,
+    })
 }
 
 async fn exchange(mut stream: ClientStream, request: &impl Serialize) -> Result<Response, ClientError> {
