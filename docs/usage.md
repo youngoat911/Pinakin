@@ -16,6 +16,8 @@ pinakin config check  # check the config file for mistakes
 
 `shot` and `toggle` take `--display NAME` or `--region X,Y,W,H` (compositor coordinates). `toggle` also takes `--fps N` (1 to 120). Without `--display` or `--region`, `toggle` records the monitor you choose in the portal dialog. After the first time, Pinakin remembers your choice and skips the dialog. Recordings are saved as MP4 (H.264) in `~/Videos/Pinakin/`.
 
+To capture a menu or a tooltip, give yourself time to open it: `pinakin shot --delay 3` waits 3 seconds first (1 to 60). A terminal shows a countdown, and Ctrl+C stops it. If private mode is on when the time is up, nothing is captured.
+
 Display- and region-scoped recordings require the portal to report the shared monitor's position and size; otherwise they fail with `source_unverified`. Scoped screenshots, and areas selected with `pinakin-app --select`, are unavailable when display scales differ or cannot be determined, because their crop cannot be verified safely.
 
 `list` prints one line for each capture in your output folders, newest first: when it was saved, its kind, its size and its path. It shows 20 captures, or up to 200 with `--limit N`, and `--kind screenshot` or `--kind recording` lists only those.

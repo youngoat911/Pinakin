@@ -1,6 +1,7 @@
 use std::io::{ErrorKind, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
+use std::time::Duration;
 
 use clap::builder::RangedU64ValueParser;
 use clap::{Args, Parser, Subcommand, ValueEnum};
@@ -93,6 +94,10 @@ struct ShotArgs {
     /// Output folder (default from config, else $XDG_PICTURES_DIR/Pinakin).
     #[arg(long, value_name = "DIR", value_hint = clap::ValueHint::DirPath)]
     dir: Option<PathBuf>,
+
+    /// Wait before the capture, 1 to 60 seconds, for example to open a menu.
+    #[arg(long, value_name = "SECONDS", value_parser = clap::value_parser!(u64).range(1..=60))]
+    delay: Option<u64>,
 }
 
 #[derive(Debug, Args)]
@@ -198,6 +203,15 @@ async fn shot(args: ShotArgs, verbose: bool) -> ExitCode {
         Ok(dir) => dir,
         Err(e) => return fail("io", format!("resolving --dir: {e}")),
     };
+    if let Some(secs) = args.delay {
+        // A daemon that has to start does that before the wait, or the picture is late.
+        let status = Request::Status.by(me());
+        let ready = client::call_or_start(&socket, &status, || spawn_daemon(verbose), START_TIMEOUT).await;
+        if let Err(e) = ready {
+            return fail(e.code(), e);
+        }
+        wait(secs).await;
+    }
     let request = Request::Screenshot(ScreenshotArgs {
         display: args.display,
         region: args.region,
@@ -215,6 +229,28 @@ async fn shot(args: ShotArgs, verbose: bool) -> ExitCode {
         Ok(Response::Ok(other)) => fail("daemon_protocol", format!("unexpected reply {other:?}")),
         Ok(Response::Error(e)) => fail(&e.code, e.message),
         Err(e) => fail(e.code(), e),
+    }
+}
+
+/// Waits `secs` seconds, with a countdown on stderr if that is a terminal.
+async fn wait(secs: u64) {
+    let terminal = std::io::IsTerminal::is_terminal(&std::io::stderr());
+    let show = |left| match left {
+        _ if !terminal => {}
+        // Blank again, so the countdown isn't in the picture.
+        0 => eprint!("\r{:20}\r", ""),
+        // The last space covers a digit: 10 is followed by 9.
+        _ => eprint!("\rscreenshot in {left} s "),
+    };
+    countdown(secs, show).await;
+}
+
+/// Calls `show` every second with the seconds that are left, from `secs` to 0.
+async fn countdown(secs: u64, mut show: impl FnMut(u64)) {
+    let end = tokio::time::Instant::now() + Duration::from_secs(secs);
+    for left in (0..=secs).rev() {
+        tokio::time::sleep_until(end - Duration::from_secs(left)).await;
+        show(left);
     }
 }
 
@@ -466,5 +502,21 @@ async fn shutdown_signal() {
         _ = brk.recv() => {}
         _ = close.recv() => {}
         _ = shutdown.recv() => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test(start_paused = true)]
+    async fn counts_down_once_a_second() {
+        let start = tokio::time::Instant::now();
+        let mut shown = Vec::new();
+
+        countdown(3, |left| shown.push((start.elapsed().as_secs(), left))).await;
+
+        assert_eq!(shown, [(0, 3), (1, 2), (2, 1), (3, 0)]);
+        assert!(start.elapsed() < Duration::from_millis(3100), "{:?}", start.elapsed());
     }
 }

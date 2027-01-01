@@ -211,6 +211,11 @@ async fn invalid_arguments_fail_before_any_capture() {
     let bad_format = env.run(&["shot", "--format", "gif"]).await;
     assert_eq!(bad_format.status.code(), Some(2));
 
+    for seconds in ["0", "61", "1.5", "-1"] {
+        let bad_delay = env.run(&["shot", "--delay", seconds]).await;
+        assert_eq!(bad_delay.status.code(), Some(2), "--delay {seconds}");
+    }
+
     assert!(portal.calls().is_empty());
     assert_eq!(env.daemon_pid(), None, "no daemon is started for invalid input");
 }
@@ -227,6 +232,47 @@ async fn negative_region_coordinates_parse_without_equals() {
     assert!(!out.status.success());
     assert_ne!(out.status.code(), Some(2), "clap rejected negative region: {}", stderr(&out));
     assert!(stderr(&out).contains("[no_display]"), "{}", stderr(&out));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_delayed_shot_waits_with_the_daemon_ready() {
+    let bus = PrivateBus::start();
+    let portal_dir = tempfile::tempdir().unwrap();
+    let portal = MockPortal::start(&bus, FULL, portal_dir.path()).await;
+    let env = Env::new(&bus);
+
+    let started = Instant::now();
+    let halfway = async {
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        (env.daemon_pid(), portal.calls().len())
+    };
+    let (out, (daemon, calls)) = tokio::join!(env.shot(&["--delay", "2"]), halfway);
+
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert!(started.elapsed() >= Duration::from_secs(2), "{:?}", started.elapsed());
+    assert!(daemon.is_some(), "the daemon starts before the wait, not after it");
+    assert_eq!((calls, portal.calls().len()), (0, 1));
+    assert_eq!(stderr(&out), "", "no countdown unless it's a terminal");
+}
+
+/// Private mode counts at the moment of the capture, not when the wait begins.
+#[tokio::test(flavor = "multi_thread")]
+async fn private_mode_during_the_delay_stops_the_shot() {
+    let bus = PrivateBus::start();
+    let portal_dir = tempfile::tempdir().unwrap();
+    let portal = MockPortal::start(&bus, FULL, portal_dir.path()).await;
+    let env = Env::new(&bus);
+
+    let halfway = async {
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        env.run(&["private", "on"]).await
+    };
+    let (out, private) = tokio::join!(env.shot(&["--delay", "2"]), halfway);
+
+    assert_eq!(stdout(&private), "private mode: on\n");
+    assert!(!out.status.success());
+    assert!(stderr(&out).contains("[private_mode]"), "{}", stderr(&out));
+    assert!(portal.calls().is_empty());
 }
 
 #[tokio::test(flavor = "multi_thread")]
