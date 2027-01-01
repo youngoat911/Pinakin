@@ -53,10 +53,10 @@ mkdir -p "$XDG_CONFIG_HOME/pipewire/client.conf.d"
 echo 'stream.properties = { stream.is-live = false node.always-process = true }' > "$XDG_CONFIG_HOME/pipewire/client.conf.d/90-headless.conf"
 pinakin daemon &
 for _ in {1..100}; do
-    if pinakin status | grep -q 'daemon: running'; then break; fi
+    if pinakin status | grep 'daemon: running' >/dev/null; then break; fi
     sleep .1
 done
-pinakin status | grep -q "daemon: running"
+pinakin status | grep 'daemon: running' >/dev/null
 # Keep frames changing so the last video timestamp tracks the recording.
 SDL_VIDEODRIVER=wayland SDL_RENDER_DRIVER=software ffplay -loglevel error -nostats \
     -f lavfi -i testsrc2=size=640x480:rate=15 &

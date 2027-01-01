@@ -1,7 +1,8 @@
 # Checks every pull request and every push to main (D86): formatting,
-# clippy with warnings as errors, and the whole test suite, the desktop app
-# included. The tests use a mock portal on a private D-Bus, a GStreamer
-# test pattern instead of a screen, and ffprobe to check recordings (R15).
+# clippy and the API docs with warnings as errors, and the whole test
+# suite, the desktop app included. The tests use a mock portal on a private
+# D-Bus, a GStreamer test pattern instead of a screen, and ffprobe to check
+# recordings (R15).
 # Windows and macOS build the CLI, the daemon and the MCP server, and run
 # the tests that need no portal (D113). The release workflow calls it too
 # (D100).
@@ -23,11 +24,43 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Builds with the oldest Rust that Cargo.toml promises to work (D25). The
+  # other jobs use the newest one, so they wouldn't notice a broken promise.
+  minimum-rust:
+    name: build with the minimum Rust version
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install system packages
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends \
+            pkg-config libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
+            libgtk-3-dev libwebkit2gtk-4.1-dev libsoup-3.0-dev
+
+      - name: Install the Rust version from Cargo.toml
+        run: |
+          rust="$(sed -n 's/^rust-version = "\(.*\)"$/\1/p' Cargo.toml)"
+          rustup toolchain install "$rust" --profile minimal
+          rustup default "$rust"
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build
+        run: cargo build --locked -p pinakin-cli -p pinakin-app
+
   check:
     name: fmt, clippy and tests
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
+
+      - name: ShellCheck
+        shell: bash
+        run: |
+          shellcheck --version
+          git ls-files -z '*.sh' | xargs -0 shellcheck -S warning
 
       - name: Install system packages
         run: |
@@ -51,8 +84,29 @@ jobs:
       - name: Clippy
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
+      - name: API docs
+        env:
+          RUSTDOCFLAGS: -D warnings
+        run: cargo doc --workspace --no-deps --locked
+
       - name: Tests
         run: cargo test --workspace --locked
+
+  markdown-links:
+    name: Markdown links
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check Markdown links
+        uses: lycheeverse/lychee-action@v2.9.0
+        with:
+          args: >-
+            --offline
+            --include-fragments
+            --no-progress
+            README.md
+            docs/*.md
 
   # Capture is Linux-only for now (D113). This keeps the rest building and
   # tested on Windows and macOS: the config, the capture list, the daemon
@@ -100,3 +154,12 @@ jobs:
             target/release/pinakin.exe
           if-no-files-found: error
           retention-days: 14
+
+  # The licences and known problems of the crates in Cargo.lock (D135).
+  crates:
+    name: crate licences and advisories
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: EmbarkStudios/cargo-deny-action@v2

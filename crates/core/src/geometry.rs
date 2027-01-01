@@ -162,25 +162,32 @@ pub fn resolve_target(target: &Target, displays: &[Display]) -> Result<Option<Cr
 }
 
 /// Maps a crop in logical coordinates to pixels of an image of the whole
-/// desktop that is `img_w` by `img_h` pixels.
+/// desktop that is `img_w` by `img_h` pixels. Each edge goes to the nearest
+/// pixel boundary, so the crop reaches at most half a pixel outside.
 pub fn to_pixels(crop: &Crop, img_w: u32, img_h: u32) -> Result<PixelRect> {
     let Crop { target, bounds } = crop;
     if !bounds.contains(target) {
         return Err(Error::InvalidRegion(format!("{target} is outside the desktop {bounds}")));
     }
-    let fx = f64::from(img_w) / f64::from(bounds.width);
-    let fy = f64::from(img_h) / f64::from(bounds.height);
-    let x0 = (f64::from(target.x - bounds.x) * fx).round() as u32;
-    let y0 = (f64::from(target.y - bounds.y) * fy).round() as u32;
-    let x1 = ((target.right() - i64::from(bounds.x)) as f64 * fx).round() as u32;
-    let y1 = ((target.bottom() - i64::from(bounds.y)) as f64 * fy).round() as u32;
-    let (x1, y1) = (x1.min(img_w), y1.min(img_h));
-    Ok(PixelRect {
-        x: x0.min(img_w.saturating_sub(1)),
-        y: y0.min(img_h.saturating_sub(1)),
-        width: x1.saturating_sub(x0).max(1),
-        height: y1.saturating_sub(y0).max(1),
-    })
+    let (left, top) = (i64::from(bounds.x), i64::from(bounds.y));
+    let (x, width) = pixel_span(i64::from(target.x) - left, target.right() - left, bounds.width, img_w);
+    let (y, height) = pixel_span(i64::from(target.y) - top, target.bottom() - top, bounds.height, img_h);
+    Ok(PixelRect { x, y, width, height })
+}
+
+/// Where `from..to` of `logical` units starts on `pixels` pixels, and its length.
+fn pixel_span(from: i64, to: i64, logical: u32, pixels: u32) -> (u32, u32) {
+    let f = f64::from(pixels) / f64::from(logical);
+    let start = (from as f64 * f).round() as u32;
+    let end = ((to as f64 * f).round() as u32).min(pixels);
+    if end > start {
+        return (start, end - start);
+    }
+    // Below scale 1 a region can be smaller than a pixel, and then both edges
+    // can round to the same boundary. Take the pixel that the region is in,
+    // which isn't always the one after that boundary.
+    let middle = (from + to) as f64 / 2.0 * f;
+    ((middle as u32).min(pixels.saturating_sub(1)), 1)
 }
 
 /// An area the user drew on one display, in logical pixels from that
@@ -395,6 +402,18 @@ mod tests {
         // A 2x image of a 100x50 logical desktop.
         let crop = Crop { target: rect(50, 0, 50, 50), bounds: rect(0, 0, 100, 50) };
         assert_eq!(to_pixels(&crop, 200, 100).unwrap(), PixelRect { x: 100, y: 0, width: 100, height: 100 });
+    }
+
+    #[test]
+    fn a_region_smaller_than_a_pixel_gets_the_pixel_it_is_in() {
+        // At scale 0.5, logical 6 and 7 are both on pixel 3.
+        let pixel = |x| {
+            let crop = Crop { target: rect(x, 0, 1, 1), bounds: rect(0, 0, 100, 100) };
+            to_pixels(&crop, 50, 50).unwrap()
+        };
+        assert_eq!(pixel(6), px(3, 0, 1, 1));
+        assert_eq!(pixel(7), px(3, 0, 1, 1));
+        assert_eq!(pixel(99), px(49, 0, 1, 1));
     }
 
     #[test]

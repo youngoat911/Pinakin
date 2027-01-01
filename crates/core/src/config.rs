@@ -58,6 +58,7 @@ pub struct Config {
     pub output: Output,
     pub recording: Recording,
     pub privacy: Privacy,
+    pub library: Library,
     /// Reference only: binds live in the compositor (5.5).
     pub hotkeys: BTreeMap<String, String>,
 }
@@ -122,15 +123,38 @@ impl Default for Privacy {
     }
 }
 
-fn de_dir<'de, D: Deserializer<'de>>(d: D) -> std::result::Result<PathBuf, D::Error> {
-    let raw = String::deserialize(d)?;
-    let path = paths::expand_tilde(&raw).map_err(serde::de::Error::custom)?;
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct Library {
+    /// Folders the Library may look in; an empty list turns it off. The
+    /// default is [`paths::default_library_dirs`].
+    #[serde(deserialize_with = "de_dirs")]
+    pub folders: Vec<PathBuf>,
+}
+
+impl Default for Library {
+    fn default() -> Self {
+        Library { folders: paths::default_library_dirs() }
+    }
+}
+
+/// A folder as written in the file: `~` is expanded, and the result must be
+/// absolute.
+fn folder(raw: &str) -> std::result::Result<PathBuf, String> {
+    let path = paths::expand_tilde(raw).map_err(|e| e.to_string())?;
     if !path.is_absolute() {
-        return Err(serde::de::Error::custom(format!(
-            "folder must be an absolute path or start with ~/, got {raw:?}"
-        )));
+        return Err(format!("folder must be an absolute path or start with ~/, got {raw:?}"));
     }
     Ok(path)
+}
+
+fn de_dir<'de, D: Deserializer<'de>>(d: D) -> std::result::Result<PathBuf, D::Error> {
+    folder(&String::deserialize(d)?).map_err(serde::de::Error::custom)
+}
+
+fn de_dirs<'de, D: Deserializer<'de>>(d: D) -> std::result::Result<Vec<PathBuf>, D::Error> {
+    let raw = Vec::<String>::deserialize(d)?;
+    raw.iter().map(|raw| folder(raw).map_err(serde::de::Error::custom)).collect()
 }
 
 /// Highest recording frame rate accepted.
@@ -270,11 +294,71 @@ audit_log_days = 7
         assert_eq!(c, Config::default());
     }
 
+    /// An absolute folder on this system; Windows needs a drive.
+    fn absolute(name: &str) -> PathBuf {
+        PathBuf::from(if cfg!(windows) { r"C:\srv" } else { "/srv" }).join(name)
+    }
+
+    #[test]
+    fn library_defaults_without_folders_in_the_file() {
+        let defaults = paths::default_library_dirs();
+        assert_eq!(Config::default().library.folders, defaults);
+        // A config from before the section existed, and an empty section.
+        for text in ["[output]\npreview = false\n[privacy]\naudit_log_days = 7", "[library]"] {
+            assert_eq!(parse(text).unwrap().library.folders, defaults, "{text}");
+        }
+    }
+
+    #[test]
+    fn library_folders_replace_the_defaults() {
+        // Neither folder exists: a folder the user names is kept all the same.
+        let photos = absolute("pinakin-no-such-folder");
+        let c = parse(&format!("[library]\nfolders = ['~/pinakin-no-such-folder', '{}']", photos.display()))
+            .unwrap();
+        let home = dirs::home_dir().unwrap();
+        assert_eq!(c.library.folders, [home.join("pinakin-no-such-folder"), photos]);
+    }
+
+    #[test]
+    fn an_empty_library_list_stays_empty() {
+        let c = parse("[library]\nfolders = []").unwrap();
+        assert!(c.library.folders.is_empty());
+    }
+
+    #[test]
+    fn library_folders_must_be_absolute() {
+        let good = absolute("photos");
+        for folders in [
+            "['relative/dir']".to_owned(),
+            "['']".to_owned(),
+            "['~someone/photos']".to_owned(),
+            format!("['{}', 'relative/dir']", good.display()),
+            format!("'{}'", good.display()),
+        ] {
+            let err = parse(&format!("[library]\nfolders = {folders}")).unwrap_err();
+            assert_eq!(err.code(), "config_invalid", "{folders}");
+        }
+    }
+
     #[test]
     fn format_parses_from_cli_text() {
         assert_eq!("PNG".parse::<ImageFormat>().unwrap(), ImageFormat::Png);
         assert_eq!("jpg".parse::<ImageFormat>().unwrap(), ImageFormat::Jpeg);
         assert!("webp".parse::<ImageFormat>().is_err());
         assert_eq!(ImageFormat::Jpeg.extension(), "jpg");
+    }
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod macos_tests {
+    use super::*;
+
+    #[test]
+    fn config_is_in_application_support() {
+        let home = dirs::home_dir().unwrap();
+        assert_eq!(
+            Config::default_path().unwrap(),
+            home.join("Library/Application Support/pinakin/config.toml")
+        );
     }
 }

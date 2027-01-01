@@ -44,7 +44,7 @@ fn mime_of(format: ImageFormat) -> Option<&'static str> {
 }
 
 /// Prepares the image in `bytes` (PNG or JPEG) for an agent, in at most
-/// `budget` bytes (unless that is impossible even at [`MIN_EDGE`]).
+/// `budget` bytes (unless even the smallest JPEG it tries is larger).
 pub fn prepare(bytes: Vec<u8>, budget: usize) -> Result<Prepared, String> {
     let encode = |b: &[u8]| base64::engine::general_purpose::STANDARD.encode(b);
     let reader = ImageReader::new(Cursor::new(&bytes)).with_guessed_format().map_err(|e| e.to_string())?;

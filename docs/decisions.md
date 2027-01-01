@@ -78,6 +78,8 @@ After 30 s, the daemon calls `Request.Close` on the pending request, so the port
 ### D21. Cropping maps logical coordinates onto the portal image (R16)
 The portal image is taken to cover the bounding box of all monitors. Pixels per logical unit is the image size divided by that box, computed separately for x and y. This assumes uniform scales, such as the tested 1× and 2× layouts. Scoped screenshots now fail when scales differ or are unknown; mixed-scale setups still need real hardware testing (O3).
 
+Each edge of the crop goes to the nearest pixel, so it reaches at most half a pixel outside the region. Below scale 1 a region can be smaller than a pixel; then the crop is the one pixel that the region is in. Property tests (`crates/core/tests/geometry.rs`) check both on random layouts, at scales from 0.25 to 3.
+
 ### D22. JPEG output
 JPEGs are saved at quality 90, with the `.jpg` extension, and any alpha channel is dropped. `--format` accepts `png`, `jpeg` or `jpg`. In the config, `screenshot_format` takes `png` or `jpeg`, with `jpg` as an alias.
 
@@ -87,8 +89,8 @@ The daemon's working directory isn't the caller's, so the CLI makes `--dir` abso
 ### D24. An uncropped PNG is copied byte for byte; anything else is re-encoded
 A full-screen PNG keeps the portal's exact bytes. A crop, a JPEG, or a portal image that isn't a PNG is decoded and re-encoded with the `image` crate. A file that can't be decoded gives `image_error`, nothing is written, and the portal's file is kept.
 
-### D25. Minimum Rust version 1.89
-`File::try_lock`, used for the single-instance lock, is stable from 1.89.
+### D25. Minimum Rust version 1.92
+`File::try_lock`, used for the single-instance lock, is stable from 1.89. Since M3 that was not enough on Linux: the GStreamer crates (0.25) need 1.92, and so does Tauri. CI only built with the newest Rust, so nobody noticed. Now the whole workspace declares 1.92, and a CI job builds the CLI and the app with exactly the version in `Cargo.toml`. When a crate or a feature needs a newer one, raise it there, in `packaging/install.sh`, `packaging/build-package.sh` and the rpm spec, and in `docs/install.md` and `docs/CONTRIBUTING.md`.
 
 ## M3
 
@@ -200,6 +202,7 @@ A successful result holds its images plus text blocks of JSON metadata. A failed
 - `list_captures {limit?, kind?}` takes `limit` from 1 to 200 (default 20) and `kind` of `screenshot` or `recording`.
 
 ### D49. `extract_frames` reads only Pinakin's recordings
+*Amended by D138: it now takes only what `list_captures` lists as a recording, not any file inside `video_dir`.*
 The path must resolve (symlinks followed) to a file inside the configured `video_dir`. Otherwise the error is `path_not_allowed`, or `not_found` if there is no such file. Without this, an agent could use the decoder to read any file the user can.
 
 ### D50. `list_captures` scans the output folders
@@ -266,7 +269,7 @@ The VA-API H.264 encoders on the build machine refuse frames under 32 pixels on 
 ## M6
 
 ### D60. The app is a workspace member, built on demand
-`app/src-tauri` (package `pinakin-app`) is in the workspace but not in `default-members`, so `cargo build` and `cargo test` still work without WebKitGTK. Build it with `cargo build -p pinakin-app`, or `--workspace`. Tauri 2.13 needs Rust 1.92, so only this crate sets `rust-version = "1.92"`; the other crates keep 1.89.
+`app/src-tauri` (package `pinakin-app`) is in the workspace but not in `default-members`, so `cargo build` and `cargo test` still work without WebKitGTK. Build it with `cargo build -p pinakin-app`, or `--workspace`. Tauri 2.13 needs Rust 1.92, so only this crate sets `rust-version = "1.92"`; the other crates keep 1.89. *Since D25 was corrected, all of them need 1.92.*
 
 ### D61. A plain frontend, with no npm
 The window is plain HTML, CSS and JavaScript modules in `app/ui`, loaded through Tauri's global API (`withGlobalTauri`). There is no bundler, no framework and no `node_modules`, so building the app needs only Cargo. `custom-protocol` is always on, so the window is always served from the files built into the binary.
@@ -377,13 +380,23 @@ Error codes people are likely to meet (a cancelled or refused share dialog, a mi
 
 Built on 2026-12-23 from the user's M7 brief, which settled four things up front: the licence is `MIT OR Apache-2.0`; packages come in the order .rpm, PKGBUILD, .deb; GStreamer and x264 are never bundled; and openh264enc is the last encoder fallback if it works in the pipeline. Package names below were checked in each distro's repositories on 2026-12-23, in containers: Fedora 44, openSUSE Tumbleweed and Leap 16.0, Arch, Debian 13, Ubuntu 24.04 and 26.04. RPM Fusion and Packman were checked by adding them to a container.
 
-### D86. CI checks formatting, clippy and every test
-`.github/workflows/ci.yml` runs on every pull request and every push to `main`, on Ubuntu 24.04: `cargo fmt --all --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, and `cargo test --workspace --locked`, the app included. The tests already needed only a private D-Bus, GStreamer's test pattern and ffprobe, so the runner installs `dbus-daemon`, `ffmpeg`, the GStreamer plugin sets and the WebKitGTK headers.
+### D86. CI checks formatting, clippy, the API docs and every test
+`.github/workflows/ci.yml` runs on every pull request and every push to `main`, on Ubuntu 24.04: `cargo fmt --all --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo doc --workspace --no-deps --locked` with `RUSTDOCFLAGS="-D warnings"`, and `cargo test --workspace --locked`, the app included. The tests already needed only a private D-Bus, GStreamer's test pattern and ffprobe, so the runner installs `dbus-daemon`, `ffmpeg`, the GStreamer plugin sets and the WebKitGTK headers.
 
 The code had never been run through rustfmt: the defaults would have changed 567 places. `rustfmt.toml` uses the settings that changed the least of the ones tried (`max_width = 110`, `use_small_heuristics = "Max"`: 181 places), and that reformat is its own commit with no code changes.
 
 ### D87. Licence: MIT OR Apache-2.0
 `LICENSE-MIT` and `LICENSE-APACHE` are at the root, and every `Cargo.toml` sets `license = "MIT OR Apache-2.0"` through the workspace. The copyright line names "The Pinakin contributors", so it needs no change as people join. The Apache text is the one most Rust crates ship (the terms, without the appendix).
+
+### D135. What a crate has to be like to get in
+The packages don't bundle GStreamer or encoders, but every Rust crate is compiled in. `cargo deny check` runs in CI and reads `deny.toml`:
+
+- **Licences.** The ones on the list are permissive, so they fit `MIT OR Apache-2.0`. MPL-2.0 covers only a crate's own files, whose source has to stay available. For an unchanged crate that is crates.io, so it is allowed, but for each crate by name. GPL, LGPL and AGPL crates don't get in, unless they offer one of the listed licences as well.
+- **Advisories.** A known flaw, an unmaintained crate or a yanked version stops the build. The first answer is `cargo update -p CRATE`. If there is no fixed version, the advisory goes into `ignore` with its ID, the reason, and what would let us remove it.
+- **Two versions of one crate** are only a warning: most of them come from Tauri and the `windows` crates, and we can't choose them.
+- **Sources.** Crates come from crates.io only.
+
+An advisory can stop a pull request that has nothing to do with it. That is on purpose: then `main` has the problem too, and a small pull request for it goes first.
 
 ### D88. OpenH264 is the last encoder fallback
 The order is now `vah264enc`, `vah264lpenc`, `x264enc`, `openh264enc`. OpenH264 was checked in the recorder's own pipeline before it was added: a 1080p test pattern at 30 fps encoded in real time, and the MP4 played back at the right frame count. A new test records 2 s through `Recorder` with it and checks the file with ffprobe; it skips itself where openh264enc isn't installed.
@@ -481,6 +494,11 @@ Hyprland 0.57.0 (2026-10-28) removed its old config format ("config: remove lega
 
 Settings › Shortcuts now offers two Hyprland snippets: `hyprland`, in Lua, one `hl.bind("SUPER + ALT + V", hl.dsp.exec_cmd("pinakin toggle"))` per action, for a file `~/.config/hypr/pinakin.lua` loaded with `require("pinakin")` (as the v0.57.2 example config shows for split files), and `hyprland_conf`, the old `bind =` lines for 0.56 and older. The UI was left alone while it is being reworked, so the second chip shows its id, `hyprland_conf`, rather than a name (O23). `config/hyprland.lua` joins `config/hyprland.conf`, and the packages install both. The start-up commands move to `hl.on("hyprland.start", function() hl.exec_cmd(...) end)`, also from the v0.57.2 example. The test that keeps the examples in step with the app covers all three files. None of this has run on Hyprland yet.
 
+### D134. Shell completions come from the program
+`pinakin completions SHELL` prints the script, made by `clap_complete` from the same definitions as the parser. The other way was to write the files at build time. The command won because the script always fits the program it comes from, also for a `cargo install` or a build from source, and because the packages and `install.sh` can call it too (#50). It is hidden from `pinakin --help`: people need it once.
+
+The shells are the ones `clap_complete` knows, so PowerShell comes along for Windows. Elvish does as well, but nobody has tried it.
+
 ## After M7
 
 ### D98. Drag-to-select, like the Snipping Tool (moves it into scope from review.md section 10)
@@ -539,7 +557,7 @@ On Fedora 44 with niri, with one 1920×1080 monitor at scale 1, on 2026-12-23, a
 `.github/workflows/release.yml` runs on tags matching `v*`. Its jobs, in order:
 
 1. `version` runs `packaging/check-version.sh` with the tag (D101).
-2. `ci` and `packages` call `ci.yml` and `packages.yml`, which gained a `workflow_call` trigger, so a release runs exactly the checks a pull request runs: formatting, clippy, every test, and every package build and install test.
+2. `ci` and `packages` call `ci.yml` and `packages.yml`, which gained a `workflow_call` trigger, so a release runs exactly the checks a pull request runs: formatting, clippy, the API docs, every test, and every package build and install test.
 3. `assemble` runs only if all of those pass. It collects the files from the run's artifacts, checks them, writes `SHA256SUMS` and the notes (`packaging/release/assemble.sh`; D102, D105, D106), and keeps them as the artifact `release-vVERSION`.
 4. `attest` makes a build attestation for every file (D105).
 5. `release` uploads the files to a new **draft** release with `gh release create --draft --verify-tag`. A person reviews and publishes it (`docs/releasing.md`).
@@ -804,7 +822,48 @@ Pinakin opens as a bar of 500×172 with New, the mode, area or full screen, and 
 ### D123. How a version number is chosen
 PATCH for fixes only, MINOR for features and for anything users have to change after upgrading, and MAJOR, from 1.0.0 on, for changes that break config files, commands or MCP tools. Before 1.0.0 such a change raises MINOR. There are no beta versions: an rpm version can't contain `-`, `check-version.sh` doesn't read such names, and a dry run already gives testers every package. Each release's notes have the same parts: What's new, Fixes, Upgrading and For developers. The rules are in [releasing.md](releasing.md#choosing-the-version).
 
-### D124. Exercise real capture on a disposable Wayland desktop (#47)
+## The website (2026-12-30)
+
+### D124. A website with the downloads and three pages of docs, in Next.js
+The user asked for a website where people can download Pinakin and share it, with detailed docs, and then for it in Next.js rather than Python, with only a few pages. It's a Next.js site in `website/`, exported as static files and published on GitHub Pages by the Website workflow, on each push to `main` that changes the docs or the site. Pinakin has no server, so neither does the site. Its npm packages are the site's own: building the app still needs only Cargo (D61).
+
+**Pages.** The home page, and three docs pages made at build time from the Markdown in `docs/`: Install (`install.md`), Use Pinakin (`usage.md`, then `compositors.md`) and AI agents (`mcp.md`, then `privacy.md`). So the docs are still written in one place, and read the same on GitHub. The files for contributors and maintainers (CONTRIBUTING, releasing, the release checklist, the apt repository and this one) get no page: links to them go to GitHub, as do links to files outside `docs/`. Every page has the sidebar, search (Ctrl+K, over an index made at build time), "On this page", "Edit on GitHub", and Previous and Next.
+
+**The look** is the app's: a dark sidebar with a brand block in the accent colour, a white reading column, a dark theme that follows the system, and the showcase video's fonts (Space Grotesk, Inter, JetBrains Mono, cut down to Latin, served with the site under the OFL). The home page shows the showcase GIF, not the video: it plays by itself, like the README's. Readers who ask for reduced motion get a still and a play button. Four stills cut from the video are kept in `website/public/img/`, so they show the current app even before a new video reaches `main`.
+
+**Downloads.** The home page has a distro picker with each package's command and link. The version comes from `Cargo.toml` at build time, so a release changes nothing here; its links work once the release is published, as the README's do. The address follows the choice (`#arch`), so a link can open the page on one distro.
+
+**Sharing** is plain links to each site's share page, Copy link and, where the browser has one, the system's share sheet. The site loads nothing from other sites and has no analytics or cookies: Pinakin promises no telemetry, and its site shouldn't track either. The workflow turns off Next.js's own telemetry for the build.
+
+**Checks.** The build stops at a link between the docs to a page or heading that doesn't exist, so such a link fails the pull request. The site is left out of the source tarballs, like `media/`.
+## The Library (asked for on 2026-12-29)
+
+### D132. A Library and basic image editing are in v1; `[library] folders` says where it looks
+**Scope.** The build plan left editing in the app out of v1. Now in: a Library of the photos and videos already on the computer, next to the Gallery of captures, and basic image editing (drawing on screenshots is already there, D121). Editing recordings stays out.
+
+**The setting** comes first, and only the setting (#146): no page, scanning or thumbnails yet. `[library] folders` follows the other folder settings: `~` is expanded and anything else must be absolute. One bad entry makes the config invalid.
+
+**Defaults.** The system's Pictures, Videos and Downloads folders, as `dirs` reports them, so their names are right in any language. Ones that don't exist are left out, and no English name or home folder stands in for them. One that points at the home folder is left out too, or the Library would hold every file.
+
+**Your list is taken as written.** A folder that doesn't exist yet is kept, as for the output folders, and `folders = []` stays empty and turns the Library off. It is never refilled with the defaults.
+
+### D138. What a Library file is, and what `extract_frames` reads
+**A Library file** (`library::library_file`, #148) is a `.png`, `.jpg`, `.jpeg` or `.mp4` file, in any case, that lies inside a chosen folder or its subfolders once links are resolved. These are the formats Pinakin itself writes and reads; others can be added when the Library can show them. The type comes from the name, so the check never opens the file. It is separate from the gallery's check (D67).
+
+**`extract_frames`** took any file anywhere under the video folder, so an agent could read a video that wasn't a capture, such as one of the user's own in a folder that is also in the Library. It now takes only what `list_captures` lists as a recording: a `pinakin-*.mp4` directly in the video folder, after links are resolved. A recording the user renames is refused.
+
+### D139. How the Library is scanned
+**A crate of its own.** `crates/library` uses the standard library only, so it builds and tests without Tauri or WebKit. It takes the list of folders, not the config. It owns the one list of file types (`kind_of`), which `library_file` (D138) uses too.
+
+**The walk** reads names and metadata, and opens no file. Below a chosen folder it leaves out hidden folders, `node_modules`, `target` and every symbolic link. Links to folders could lead outside or in circles; a link to a file is either refused by `library_file` or a second name for a file elsewhere. A chosen folder itself may be a link, or have a skipped name.
+
+**Overlapping folders.** Chosen folders are resolved first, and each folder is read once however it is reached, so no file is listed twice. Two hard links are two files.
+
+**Pages** are slices of one sorted result, so turning a page doesn't walk the disk again. By date is newest first; by folder is the folder, then newest first. The path breaks ties.
+
+**Problems** (a folder that can't be read, or isn't there) are collected with their paths, and the scan goes on.
+
+### D133. Exercise real capture on a disposable Wayland desktop (#47)
 
 Run `scripts/headless-capture.sh` in a fresh Linux container as a regular user.
 Use a private session bus, a temporary home and one virtual Sway output. Never

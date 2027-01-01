@@ -1,0 +1,466 @@
+/* The docs pages: the header, the text made from docs/*.md (.prose), the
+   footer and Previous / Next. Code blocks, the copy button and .pill are
+   styled in globals.css, so they look the same on the home page; here code
+   blocks only get their spacing. */
+
+/* The header */
+
+.doc-header {
+  margin-bottom: 28px;
+  padding-bottom: 24px;
+  border-bottom: 1px solid var(--line);
+}
+
+.breadcrumbs ol {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 14px;
+  padding: 0;
+  list-style: none;
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+
+.breadcrumbs a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.breadcrumbs a:hover {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.breadcrumbs [aria-current='page'] {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.breadcrumbs-sep {
+  margin-right: 6px;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.doc-header h1 {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: clamp(2rem, 1.55rem + 1.8vw, 2.6rem);
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  text-wrap: balance;
+}
+
+.doc-lead {
+  max-width: 62ch;
+  margin: 12px 0 0;
+  font-size: 1.125rem;
+  line-height: 1.55;
+  color: var(--muted);
+  text-wrap: pretty;
+}
+
+.doc-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+  margin-top: 18px;
+  font-size: 0.875rem;
+}
+
+.doc-edit {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-weight: 500;
+  text-decoration: none;
+  transition: color 0.15s ease;
+}
+
+.doc-edit:hover {
+  color: var(--accent);
+}
+
+.doc-edit svg {
+  font-size: 1.1em;
+}
+
+/* The text */
+
+.prose {
+  font-family: var(--font-body);
+  font-size: 1.0625rem;
+  line-height: 1.7;
+  color: var(--text);
+  overflow-wrap: break-word;
+}
+
+.prose > :first-child {
+  margin-top: 0;
+}
+
+.prose p,
+.prose ul,
+.prose ol,
+.prose blockquote {
+  margin: 0 0 1.1em;
+}
+
+.prose h2,
+.prose h3,
+.prose h4,
+.prose h5,
+.prose h6 {
+  font-family: var(--font-heading);
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+  text-wrap: balance;
+}
+
+/* Each h2 opens a new part of the page, under a rule. */
+.prose h2 {
+  margin: 2.2em 0 0.65em;
+  padding-top: 0.95em;
+  border-top: 1px solid var(--line);
+  font-size: 1.6rem;
+}
+
+.prose > h2:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.prose h3 {
+  margin: 2em 0 0.55em;
+  font-size: 1.25rem;
+}
+
+.prose h4,
+.prose h5,
+.prose h6 {
+  margin: 1.7em 0 0.45em;
+  font-size: 1.0625rem;
+}
+
+.prose h2 + h3,
+.prose h3 + h4 {
+  margin-top: 1.1em;
+}
+
+/* A heading is a link to itself; the # shows on hover and focus, and
+   always where there is no hover (touch screens). */
+.prose .heading-anchor {
+  color: inherit;
+  text-decoration: none;
+}
+
+.prose .heading-hash {
+  margin-left: 0.35em;
+  color: var(--accent);
+  font-weight: 500;
+  opacity: 0;
+  user-select: none;
+  transition: opacity 0.15s ease;
+}
+
+.prose .heading-anchor:hover .heading-hash,
+.prose .heading-anchor:focus-visible .heading-hash {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .prose .heading-hash {
+    opacity: 0.6;
+  }
+}
+
+.prose a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+  text-underline-offset: 0.22em;
+  transition: text-decoration-color 0.15s ease;
+}
+
+.prose a:hover {
+  text-decoration-color: currentColor;
+}
+
+.prose strong {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.prose :not(pre) > code {
+  padding: 0.1em 0.36em;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--code-bg);
+  color: var(--code-ink);
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+}
+
+.prose a > code {
+  color: inherit;
+}
+
+.prose ul,
+.prose ol {
+  padding-left: 1.5em;
+}
+
+.prose li {
+  margin: 0.4em 0;
+  padding-left: 0.2em;
+}
+
+.prose li::marker {
+  color: var(--muted);
+}
+
+.prose ol > li::marker {
+  color: var(--accent);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.prose li > p {
+  margin: 0.5em 0;
+}
+
+.prose li > ul,
+.prose li > ol {
+  margin: 0.4em 0;
+}
+
+.prose .code-block {
+  margin: 1.2em 0 1.5em;
+}
+
+.prose li > .code-block {
+  margin: 0.75em 0 1em;
+}
+
+.prose .table-wrap {
+  margin: 1.2em 0 1.6em;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.prose table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9375rem;
+  line-height: 1.55;
+}
+
+.prose th,
+.prose td {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.prose th + th,
+.prose td + td {
+  border-left: 1px solid var(--line);
+}
+
+.prose thead th {
+  background: var(--code-bg);
+  color: var(--ink);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.prose tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.prose blockquote {
+  padding: 12px 16px;
+  border-left: 3px solid var(--accent);
+  border-radius: 0 var(--radius-s) var(--radius-s) 0;
+  background: var(--accent-soft);
+}
+
+.prose blockquote > :last-child {
+  margin-bottom: 0;
+}
+
+.prose hr {
+  margin: 2.4em 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+/* The footer */
+
+.doc-footer {
+  margin-top: 56px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+  font-size: 0.875rem;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+.doc-footer p {
+  margin: 0 0 4px;
+}
+
+.doc-footer a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 0.2em;
+}
+
+.doc-footer a:hover {
+  color: var(--accent);
+  text-decoration-color: currentColor;
+}
+
+/* Previous / Next */
+
+.prev-next {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin-top: 28px;
+}
+
+.prev-next-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--raised);
+  color: var(--text);
+  text-decoration: none;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease,
+    transform 0.15s ease;
+}
+
+.prev-next-card:hover {
+  border-color: var(--accent);
+  box-shadow: var(--shadow);
+  transform: translateY(-1px);
+}
+
+/* Next stays on the right even when there is no Previous. */
+.prev-next-card--next {
+  grid-column: 2;
+  align-items: flex-end;
+  text-align: right;
+}
+
+.prev-next-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.prev-next-title {
+  font-family: var(--font-heading);
+  font-size: 1.125rem;
+  font-weight: 600;
+  color: var(--ink);
+  transition: color 0.15s ease;
+}
+
+.prev-next-card:hover .prev-next-title {
+  color: var(--accent);
+}
+
+.prev-next-desc {
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+/* Focus */
+
+.breadcrumbs a:focus-visible,
+.doc-edit:focus-visible,
+.prose a:focus-visible,
+.doc-footer a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+/* A transparent outline still shows in forced-colours mode, where shadows don't. */
+.prose .table-wrap:focus-visible,
+.prev-next-card:focus-visible {
+  outline: 2px solid transparent;
+  box-shadow: var(--focus);
+}
+
+.prev-next-card:focus-visible {
+  border-color: var(--accent);
+}
+
+/* Phones */
+
+@media (max-width: 639px) {
+  .prose {
+    font-size: 1.03125rem;
+  }
+
+  .prose h2 {
+    font-size: 1.4rem;
+  }
+
+  .prose h3 {
+    font-size: 1.175rem;
+  }
+
+  .doc-lead {
+    font-size: 1.0625rem;
+  }
+
+  .prev-next {
+    grid-template-columns: 1fr;
+  }
+
+  .prev-next-card--next {
+    grid-column: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .doc-edit,
+  .prose .heading-hash,
+  .prose a,
+  .prev-next-card,
+  .prev-next-title {
+    transition: none;
+  }
+
+  .prev-next-card:hover {
+    transform: none;
+  }
+}

@@ -1,0 +1,9 @@
+/node_modules/
+/.next/
+/out/
+next-env.d.ts
+*.tsbuildinfo
+# Copied in by scripts/copy-assets.mjs from the rest of the repo.
+/public/media/
+/public/icon.svg
+/public/fonts/

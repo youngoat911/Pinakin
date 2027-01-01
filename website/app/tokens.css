@@ -1,0 +1,123 @@
+/* The site's colours, type and spacing, from the desktop app's look. Every
+   other stylesheet uses these variables and no colour of its own.
+   The theme follows the system unless the reader picks one: the toggle
+   sets data-theme="light" or "dark" on <html>. */
+
+:root {
+  --accent: #4c57d6;
+  --accent-strong: #3a44b8;
+  --accent-soft: #eef0fd;
+  --accent-ink: #ffffff; /* text on --accent */
+
+  --ink: #14171c; /* headings */
+  --text: #2b3038;
+  --muted: #5f6772;
+  --line: #dde1e7;
+  --line-strong: #c9cfd8;
+
+  --page: #ffffff; /* the reading column */
+  --surround: #eef0f3; /* around it, on wide screens */
+  --raised: #ffffff; /* cards, the search dialog */
+  --code-bg: #f5f6f8;
+  --code-ink: #1d2128;
+  --mark: #fff1b8; /* search matches */
+
+  --ok: #1f8a4c;
+  --warn: #9a6400;
+
+  /* The sidebar is dark in both themes, like the app. */
+  --side-bg: #13161b;
+  --side-hover: #20242b;
+  --side-active: #262b34;
+  --side-text: #c3c8d0;
+  --side-muted: #8a919c;
+  --side-line: #262a31;
+
+  --font-heading: var(--font-space-grotesk), ui-sans-serif, system-ui, sans-serif;
+  --font-body: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, 'SFMono-Regular', Menlo, monospace;
+
+  --radius-s: 6px;
+  --radius: 10px;
+  --radius-l: 16px;
+  --shadow: 0 1px 2px rgb(20 23 28 / 6%), 0 4px 16px rgb(20 23 28 / 6%);
+  --shadow-l: 0 12px 48px rgb(20 23 28 / 22%);
+  --focus: 0 0 0 3px rgb(76 87 214 / 35%);
+
+  --sidebar-w: 280px;
+  --toc-w: 220px;
+  --content-w: 760px;
+  --topbar-h: 56px;
+
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  --accent: #8b95ff;
+  --accent-strong: #a3abff;
+  --accent-soft: #1c2040;
+  --accent-ink: #0e1013;
+
+  --ink: #f1f3f6;
+  --text: #d3d7de;
+  --muted: #9aa1ac;
+  --line: #262a31;
+  --line-strong: #353a43;
+
+  --page: #0e1013;
+  --surround: #0a0b0e;
+  --raised: #16191e;
+  --code-bg: #16191e;
+  --code-ink: #e3e6eb;
+  --mark: #4a3f10;
+
+  --ok: #4cc47f;
+  --warn: #e0a83a;
+
+  --side-bg: #0a0b0e;
+  --side-hover: #171a20;
+  --side-active: #1d2128;
+  --side-line: #1d2027;
+
+  --shadow: 0 1px 2px rgb(0 0 0 / 30%), 0 4px 16px rgb(0 0 0 / 25%);
+  --shadow-l: 0 12px 48px rgb(0 0 0 / 55%);
+  --focus: 0 0 0 3px rgb(139 149 255 / 40%);
+
+  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --accent: #8b95ff;
+    --accent-strong: #a3abff;
+    --accent-soft: #1c2040;
+    --accent-ink: #0e1013;
+
+    --ink: #f1f3f6;
+    --text: #d3d7de;
+    --muted: #9aa1ac;
+    --line: #262a31;
+    --line-strong: #353a43;
+
+    --page: #0e1013;
+    --surround: #0a0b0e;
+    --raised: #16191e;
+    --code-bg: #16191e;
+    --code-ink: #e3e6eb;
+    --mark: #4a3f10;
+
+    --ok: #4cc47f;
+    --warn: #e0a83a;
+
+    --side-bg: #0a0b0e;
+    --side-hover: #171a20;
+    --side-active: #1d2128;
+    --side-line: #1d2027;
+
+    --shadow: 0 1px 2px rgb(0 0 0 / 30%), 0 4px 16px rgb(0 0 0 / 25%);
+    --shadow-l: 0 12px 48px rgb(0 0 0 / 55%);
+    --focus: 0 0 0 3px rgb(139 149 255 / 40%);
+
+    color-scheme: dark;
+  }
+}

@@ -8,12 +8,20 @@ pinakin toggle      # start or stop a recording
 pinakin private     # switch private mode (or: private on | private off)
 pinakin daemon      # run the background service
 pinakin mcp         # run the MCP server for agents
+pinakin list        # list recent screenshots and recordings
 pinakin status      # show daemon and recording state
 ```
 
 `shot` and `toggle` take `--display NAME` or `--region X,Y,W,H` (compositor coordinates). `toggle` also takes `--fps N` (1 to 120). Without `--display` or `--region`, `toggle` records the monitor you choose in the portal dialog. After the first time, Pinakin remembers your choice and skips the dialog. Recordings are saved as MP4 (H.264) in `~/Videos/Pinakin/`.
 
 Display- and region-scoped recordings require the portal to report the shared monitor's position and size; otherwise they fail with `source_unverified`. Scoped screenshots, and areas selected with `pinakin-app --select`, are unavailable when display scales differ or cannot be determined, because their crop cannot be verified safely.
+
+`list` prints one line for each capture in your output folders, newest first: when it was saved, its kind, its size and its path. It shows 20 captures, or up to 200 with `--limit N`, and `--kind screenshot` or `--kind recording` lists only those.
+
+```
+2026-12-29 14:05:40  recording    8.3 MB  /home/you/Videos/Pinakin/pinakin-2026-12-29_14-05-12.mp4
+2026-12-29 14:03:11  screenshot   412 kB  /home/you/Pictures/Pinakin/pinakin-2026-12-29_14-03-11.png
+```
 
 ## The desktop app
 
@@ -47,6 +55,26 @@ The tray icon is grey when idle, red while recording, and violet in private mode
 
 Keybinds for each compositor: [compositors.md](compositors.md).
 
+## Shell completions
+
+`pinakin completions SHELL` prints a script that completes commands and options with Tab. Save it where your shell looks for it, and open a new shell:
+
+```sh
+# bash (needs the bash-completion package)
+mkdir -p ~/.local/share/bash-completion/completions
+pinakin completions bash > ~/.local/share/bash-completion/completions/pinakin
+
+# fish
+mkdir -p ~/.config/fish/completions
+pinakin completions fish > ~/.config/fish/completions/pinakin.fish
+
+# zsh: any folder in $fpath will do
+mkdir -p ~/.zfunc
+pinakin completions zsh > ~/.zfunc/_pinakin
+```
+
+For zsh, `~/.zshrc` must add that folder before it calls `compinit`: `fpath=(~/.zfunc $fpath)`. In PowerShell, put `pinakin completions powershell | Out-String | Invoke-Expression` into your profile. After an update, run the command again.
+
 ## Configuration
 
 Settings live in `~/.config/pinakin/config.toml`. The app's Settings page edits the same file.
@@ -70,3 +98,19 @@ audit_log_days     = 30           # 0 keeps the audit log forever
 ```
 
 The daemon reads the file on every request, so changes apply without a restart. Private mode itself is switched at runtime with `pinakin private`. What each privacy setting does: [privacy.md](privacy.md).
+
+### Library folders
+
+`[library] folders` chooses the folders that the Library may look in. The Library page isn't built yet, so nothing reads these folders so far. The Settings page doesn't show this setting: edit the file.
+
+```toml
+[library]
+folders = ["~/Pictures", "~/Videos", "~/Downloads"]
+```
+
+- **Without the setting,** Pinakin asks the system for your Pictures, Videos and Downloads folders, in that order. Their names follow your system, for example `~/Bilder` on a German desktop. On Linux they come from `~/.config/user-dirs.dirs`.
+- A default folder that doesn't exist is left out, and Pinakin doesn't create it. So is one that points at your home folder. If none is left, the list is empty.
+- **Your own list** replaces the defaults. Each entry starts with `~/` or is an absolute path; one that isn't makes the config invalid. A folder that doesn't exist yet stays in the list.
+- `folders = []` turns the Library off.
+
+A config file written before this setting existed still works, and gets the default folders.

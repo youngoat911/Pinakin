@@ -40,6 +40,36 @@ or sandbox without access to your session, or on another machine.
   captures goes to that agent, and from there to its model provider, under
   that provider's terms.
 
+## The Library and your own files
+
+The Library is for the photos and videos already on your computer. It has no
+page yet: so far Pinakin has only the check that decides which files the
+Library may use, and the scanner that lists them.
+
+- **What it may read:** `.png`, `.jpg`, `.jpeg` and `.mp4` files in the
+  folders of `[library] folders` and their subfolders. The type is taken from
+  the file's name. Listing them reads names, sizes and modification times,
+  and opens no file. Hidden folders, `node_modules`, `target` and symbolic
+  links are left out of the list.
+- **The folder list is the control.** Without the setting it holds your
+  Pictures, Videos and Downloads folders ([usage.md](usage.md#library-folders)).
+  `folders = []` turns the Library off.
+- **Symbolic links can't lead out.** A path is resolved first, then checked against
+  the resolved folders. A symbolic link to somewhere outside them is refused, as is a
+  path with `..` in it.
+- **Agents can't see it.** No MCP tool or daemon request reaches the Library.
+  `list_captures`, `latest_screenshots` and `extract_frames` give agents
+  Pinakin's captures only: the `pinakin-*` files directly in its screenshot
+  and video folders. Your other files there are left out, even when a
+  Library folder holds them.
+
+The Gallery and the Library are checked separately. A capture that lies in a
+Library folder also counts as a file of yours there, but a file of yours
+never counts as a capture.
+
+This limits what Pinakin hands out, not what a program can do. As above, an
+agent that can run shell commands can read your files without Pinakin.
+
 ## The controls
 
 ### Private mode

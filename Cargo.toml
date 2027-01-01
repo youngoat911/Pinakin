@@ -1,20 +1,21 @@
 [workspace]
 resolver = "3"
-members = ["crates/core", "crates/daemon", "crates/mcp", "crates/cli", "app/src-tauri"]
+members = ["crates/core", "crates/daemon", "crates/library", "crates/mcp", "crates/cli", "app/src-tauri"]
 # The UI needs WebKitGTK to build, so plain `cargo build` and `cargo test`
 # leave it out. Use `--workspace` or `-p pinakin-app` to include it.
-default-members = ["crates/core", "crates/daemon", "crates/mcp", "crates/cli"]
+default-members = ["crates/core", "crates/daemon", "crates/library", "crates/mcp", "crates/cli"]
 
 [workspace.package]
 version = "0.2.0"
 edition = "2024"
-rust-version = "1.89"
+rust-version = "1.92"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/youngoat911/pinakin"
 
 [workspace.dependencies]
 pinakin-core = { path = "crates/core" }
 pinakin-daemon = { path = "crates/daemon" }
+pinakin-library = { path = "crates/library" }
 pinakin-mcp = { path = "crates/mcp" }
 zbus = { version = "5", default-features = false, features = ["tokio"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "process", "time", "fs", "net", "io-util", "sync", "signal"] }
@@ -31,7 +32,9 @@ wayland-protocols = { version = "0.32", features = ["client", "unstable"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 clap = { version = "4", features = ["derive"] }
+clap_complete = "4"
 tempfile = "3"
+proptest = { version = "1", default-features = false, features = ["std"] }
 futures-util = { version = "0.3", default-features = false }
 gstreamer = "0.25"
 gstreamer-app = "0.25"

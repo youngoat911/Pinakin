@@ -83,7 +83,7 @@ pub fn claude_remove_args() -> Vec<String> {
     ["mcp", "remove", "--scope", "user", SERVER_NAME].map(String::from).to_vec()
 }
 
-/// The command [`connect_claude`] runs, to show and copy.
+/// The command [`set_claude`] runs to connect, to show and copy.
 pub fn claude_snippet(pinakin: &str) -> String {
     let words: Vec<String> = claude_add_args(pinakin).iter().map(|w| shell_word(w)).collect();
     format!("claude {}", words.join(" "))

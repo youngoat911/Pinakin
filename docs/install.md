@@ -112,11 +112,10 @@ install -Dm755 target/release/pinakin target/release/pinakin-app -t ~/.local/bin
 
 ## macOS (preview)
 
-The CLI and daemon build and run on macOS. The MCP server builds too, but
-hasn't been tried on a real Mac yet. Screen capture is not supported yet:
-`pinakin shot` returns `unsupported_platform`. Tested on macOS 27.3.1 (Apple
-silicon, `arm64`) with Xcode Command Line Tools and Rust 1.101.0
-(`aarch64-apple-darwin`).
+The CLI, daemon and MCP server build and run on macOS. Screen capture does
+not work on macOS yet. Tested on macOS 27.3.1 (Apple silicon, `arm64`) with
+Xcode Command Line Tools, Rust 1.101.0 (`aarch64-apple-darwin`), Node.js
+v26.14.0 and MCP Inspector 2.21.0 (`--cli`).
 
 1. Install the Xcode Command Line Tools (`xcode-select --install`) and Rust
    from [rustup](https://rustup.rs).
@@ -143,6 +142,35 @@ silicon, `arm64`) with Xcode Command Line Tools and Rust 1.101.0
    `target/debug/pinakin status` and pass the pid it prints to `kill`, for
    example `kill 12345`. If it says `daemon: not running`, there is nothing to
    stop.
+
+5. To try the MCP server over stdio without an agent, install Node.js and run
+   MCP Inspector from the repo folder:
+
+   ```sh
+   npx @modelcontextprotocol/inspector "$PWD/target/debug/pinakin" mcp
+   ```
+
+   For scripted checks, add `--cli` before the binary path (for example
+   `npx @modelcontextprotocol/inspector --cli "$PWD/target/debug/pinakin" mcp --method tools/list`).
+   Any other stdio MCP client can run the full path to `target/debug/pinakin`
+   with the argument `mcp` (see [mcp.md](mcp.md)).
+
+   What works on macOS today:
+
+   - `tools/list` returns all 8 tools (`extract_frames`, `latest_screenshots`,
+     `list_captures`, `list_displays`, `record_start`, `record_status`,
+     `record_stop`, `screenshot`).
+   - `record_status` starts the daemon and returns `{"recordings": []}`. With
+     private mode on (`target/debug/pinakin private on`), it fails with
+     `private_mode`.
+   - `screenshot` with no arguments fails with `scope_denied`.
+   - `list_displays` fails with `unsupported_platform`.
+   - Screen capture tools (`list_captures` and `screenshot` with a `display`
+     argument) do not work on macOS yet and return an error.
+   - Calls are appended to `~/Library/Application Support/pinakin/audit.jsonl`
+     (`-rw-------`).
+   - The daemon keeps running after the MCP client closes; stop it with
+     `status` and `kill` as in step 4.
 
 ## The daemon
 

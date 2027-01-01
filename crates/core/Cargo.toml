@@ -7,6 +7,8 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+# The CLI turns it on, for options whose values are an enum of this crate.
+clap = { workspace = true, optional = true }
 tokio.workspace = true
 thiserror.workspace = true
 chrono.workspace = true
@@ -16,6 +18,10 @@ serde.workspace = true
 toml.workspace = true
 image.workspace = true
 tracing.workspace = true
+
+# The region maths, in tests/geometry.rs.
+[dev-dependencies.proptest]
+workspace = true
 
 # Capture on Linux: the desktop portal over D-Bus, the monitor layout from
 # Wayland, and recording with GStreamer and PipeWire. Other systems build

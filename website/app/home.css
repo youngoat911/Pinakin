@@ -1,0 +1,1006 @@
+/* The home page: app/page.tsx and the components it uses (DistroPicker,
+   Showcase, Share). Colours come only from tokens.css, so both themes work.
+   Buttons, .pill, .code-block and the copy button are styled in globals.css.
+   Phone layout below 640px. */
+
+/* ---------- Sections ---------- */
+
+.home-section {
+  margin-top: clamp(64px, 9vw, 104px);
+}
+
+.home-section > h2,
+.share-text h2 {
+  margin: 0 0 20px;
+  font: 700 clamp(1.6rem, 1.2rem + 1.3vw, 2.1rem) / 1.15 var(--font-heading);
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+.home-lead {
+  max-width: 60ch;
+  margin: -10px 0 24px;
+  font-size: 1.0625rem;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+/* ---------- Hero ---------- */
+
+.hero {
+  position: relative;
+  isolation: isolate;
+  padding: clamp(24px, 5vw, 64px) 0 0;
+}
+
+/* A faint grid and a soft accent glow behind the top right. Each fades out
+   inside its own box, so neither has an edge or reaches past the column. */
+.hero::before,
+.hero::after {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+}
+
+.hero::before {
+  z-index: -1;
+  top: 0;
+  right: 0;
+  width: min(680px, 100%);
+  height: 100%;
+  background-image:
+    linear-gradient(var(--line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--line) 1px, transparent 1px);
+  background-size: 32px 32px;
+  -webkit-mask-image: radial-gradient(closest-side, var(--ink), transparent);
+  mask-image: radial-gradient(closest-side, var(--ink), transparent);
+  opacity: 0.7;
+}
+
+.hero::after {
+  z-index: -2;
+  top: -40px;
+  right: 8%;
+  width: min(520px, 84%);
+  height: 340px;
+  background: radial-gradient(closest-side, var(--accent-soft), transparent);
+}
+
+.hero-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 22px;
+  padding: 5px 12px;
+  font-size: 0.8125rem;
+  line-height: 1.3;
+  color: var(--muted);
+  text-decoration: none;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  transition: border-color 0.15s, color 0.15s;
+}
+
+.hero-pill strong {
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.hero-pill svg {
+  flex: none;
+  transition: transform 0.15s;
+}
+
+.hero-pill:hover {
+  color: var(--ink);
+  border-color: var(--accent);
+}
+
+.hero-pill:hover svg {
+  transform: translateX(2px);
+}
+
+.hero-pill:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: var(--focus);
+}
+
+.hero h1 {
+  margin: 0;
+  color: var(--ink);
+}
+
+.hero-name {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+  font: 700 1.375rem / 1 var(--font-heading);
+  letter-spacing: -0.02em;
+}
+
+.hero-name img {
+  flex: none;
+  width: 40px;
+  height: 40px;
+}
+
+.hero-headline {
+  display: block;
+  max-width: 19ch;
+  font: 700 clamp(2.2rem, 4.5vw, 3.4rem) / 1.06 var(--font-heading);
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+
+.hero-accent {
+  color: var(--accent);
+}
+
+.hero-lead {
+  max-width: 56ch;
+  margin: 18px 0 0;
+  font-size: clamp(1.0625rem, 1rem + 0.3vw, 1.1875rem);
+  line-height: 1.6;
+  color: var(--text);
+}
+
+.hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 28px;
+}
+
+.hero-note {
+  margin: 16px 0 0;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.hero-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 22px;
+  margin: 24px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+.hero-facts li {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.hero-facts svg {
+  flex: none;
+  font-size: 1rem;
+  color: var(--accent);
+}
+
+/* ---------- The tour ---------- */
+
+.home-tour {
+  margin-top: clamp(36px, 5vw, 56px);
+}
+
+.tour {
+  margin: 0;
+}
+
+.tour-frame {
+  overflow: hidden;
+  background: var(--side-bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  box-shadow: var(--shadow);
+}
+
+/* A slim window title bar, dark in both themes like the app. */
+.tour-bar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 34px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--side-line);
+}
+
+.tour-dots {
+  display: flex;
+  gap: 7px;
+}
+
+.tour-dots span {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--side-active);
+}
+
+.tour-title {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  font: 500 0.75rem / 1 var(--font-body);
+  letter-spacing: 0.02em;
+  color: var(--side-muted);
+}
+
+.tour-screen {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 16 / 9;
+  background-color: var(--side-bg);
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
+}
+
+/* The image fills the screen; only the Play button sits in the grid. */
+.tour-screen picture {
+  display: contents;
+}
+
+.tour-screen img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.tour-play {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 22px 12px 18px;
+  font: 600 1rem / 1 var(--font-body);
+  color: var(--accent-ink);
+  background: var(--accent);
+  border: 0;
+  border-radius: 999px;
+  box-shadow: var(--shadow-l);
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+
+.tour-play svg {
+  font-size: 1.125rem;
+}
+
+.tour-play:hover {
+  background: var(--accent-strong);
+}
+
+.tour-play:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.tour-toggle {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  font-size: 18px;
+  color: var(--side-text);
+  background: var(--side-bg);
+  border: 1px solid var(--side-line);
+  border-radius: 50%;
+  opacity: 0.85;
+  cursor: pointer;
+  transition: opacity 0.15s, background-color 0.15s;
+}
+
+.tour-toggle:hover {
+  opacity: 1;
+  background: var(--side-hover);
+}
+
+.tour-toggle:focus-visible {
+  opacity: 1;
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.tour figcaption {
+  margin-top: 12px;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--muted);
+  text-align: center;
+}
+
+/* ---------- Download: the distro picker ---------- */
+
+.dp {
+  overflow: hidden;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  box-shadow: var(--shadow);
+}
+
+.dp-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  padding: 20px;
+}
+
+/* The families: a segmented control made of native radios. On a narrow
+   screen it scrolls sideways, without a scrollbar. */
+.dp-families {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  background: var(--surround);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.dp-families::-webkit-scrollbar {
+  display: none;
+}
+
+.dp-seg,
+.dp-chip {
+  position: relative;
+}
+
+.dp-seg {
+  flex: 1 0 auto;
+}
+
+/* The radio itself is invisible and covers its label, so a click anywhere
+   picks it and the keyboard still reaches it. */
+.dp-seg input,
+.dp-chip input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  appearance: none;
+  cursor: pointer;
+}
+
+.dp-seg span {
+  display: block;
+  padding: 8px 14px;
+  font: 500 0.9375rem / 1.2 var(--font-body);
+  color: var(--muted);
+  text-align: center;
+  white-space: nowrap;
+  border-radius: calc(var(--radius) - 4px);
+  transition: background-color 0.15s, color 0.15s;
+}
+
+.dp-seg:hover span {
+  color: var(--ink);
+  background: var(--raised);
+}
+
+.dp-seg input:checked + span {
+  color: var(--accent-ink);
+  background: var(--accent);
+  box-shadow: var(--shadow);
+}
+
+.dp-seg input:focus-visible + span {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.dp-seg input:checked:focus-visible + span {
+  outline-color: var(--accent-ink);
+  outline-offset: -4px;
+}
+
+.dp-target {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  /* As tall as the release buttons, so the card doesn't jump when a
+     family has only one release. */
+  min-height: 32px;
+}
+
+.dp-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+
+.dp-name strong {
+  font: 600 1.0625rem / 1.3 var(--font-heading);
+  color: var(--ink);
+}
+
+.dp-releases {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.dp-chip span {
+  display: block;
+  padding: 6px 12px;
+  font: 500 0.8125rem / 1.2 var(--font-body);
+  color: var(--muted);
+  white-space: nowrap;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  transition: background-color 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.dp-chip:hover span {
+  color: var(--ink);
+  border-color: var(--accent);
+}
+
+.dp-chip input:checked + span {
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.dp-chip input:focus-visible + span {
+  box-shadow: var(--focus);
+}
+
+/* In forced colours the backgrounds go: underline the chosen one. */
+@media (forced-colors: active) {
+  .dp-seg input:checked + span,
+  .dp-chip input:checked + span {
+    text-decoration-line: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 3px;
+  }
+}
+
+.dp .code-block {
+  margin: 0;
+}
+
+/* One line that scrolls, so every command takes the same height. */
+.dp .code-block pre {
+  margin: 0;
+  white-space: pre;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.dp .code-block pre code {
+  white-space: inherit;
+}
+
+.dp-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+}
+
+.dp-note {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+.dp-remove {
+  margin-top: -4px;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+.dp-remove summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: -4px;
+  padding: 2px 4px;
+  list-style: none;
+  border-radius: var(--radius-s);
+  cursor: pointer;
+}
+
+.dp-remove summary::-webkit-details-marker {
+  display: none;
+}
+
+.dp-remove summary:hover {
+  color: var(--ink);
+}
+
+.dp-remove summary:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+}
+
+.dp-remove-chevron {
+  transition: transform 0.15s;
+}
+
+.dp-remove[open] .dp-remove-chevron {
+  transform: rotate(180deg);
+}
+
+.dp-remove-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 10px;
+}
+
+.dp-remove-body code {
+  padding: 4px 8px;
+  font: 400 0.8125rem / 1.4 var(--font-mono);
+  color: var(--code-ink);
+  background: var(--code-bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+}
+
+/* This copy button sits in the text, not in a code block's head. */
+.dp-remove .copy-btn {
+  position: static;
+  opacity: 1;
+}
+
+/* What to do after installing: the card's footer. */
+.dp-next {
+  padding: 18px 20px 20px;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  background: var(--code-bg);
+  border-top: 1px solid var(--line);
+}
+
+.dp-next > p {
+  margin: 0 0 12px;
+  color: var(--text);
+}
+
+.dp-portals {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: center;
+  gap: 6px 16px;
+  margin: 0 0 16px;
+}
+
+.dp-portals div {
+  display: contents;
+}
+
+.dp-portals dt {
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+.dp-portals dd {
+  margin: 0;
+}
+
+.dp-next code {
+  padding: 2px 6px;
+  font: 400 0.8125rem / 1.5 var(--font-mono);
+  color: var(--code-ink);
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  overflow-wrap: anywhere;
+}
+
+.dp-links {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+.dp-links a {
+  font-weight: 500;
+  color: var(--accent);
+}
+
+/* ---------- The docs ---------- */
+
+/* The cards go to one column when the main column is narrow, which
+   depends on the sidebar as much as on the screen. */
+.home-docs {
+  container-type: inline-size;
+}
+
+.doc-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+@container (max-width: 680px) {
+  .doc-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.doc-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 20px;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.doc-card:hover {
+  border-color: var(--accent);
+  box-shadow: var(--shadow);
+}
+
+.doc-card-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  font-size: 20px;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-radius: var(--radius);
+}
+
+.doc-card h3 {
+  margin: 4px 0 0;
+  font: 600 1.1875rem / 1.25 var(--font-heading);
+  letter-spacing: -0.01em;
+}
+
+.doc-card h3 a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+/* The title's link covers the card, so the whole card opens the page. */
+.doc-card h3 a::after,
+.feature h3 a::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-l);
+}
+
+.doc-card h3 a:focus-visible,
+.feature h3 a:focus-visible {
+  outline: none;
+}
+
+.doc-card h3 a:focus-visible::after,
+.feature h3 a:focus-visible::after {
+  box-shadow: var(--focus);
+}
+
+.doc-card-arrow {
+  color: var(--accent);
+  transition: transform 0.15s;
+}
+
+.doc-card:hover .doc-card-arrow {
+  transform: translateX(3px);
+}
+
+.doc-card > p {
+  margin: 0;
+  font-size: 0.9375rem;
+  line-height: 1.55;
+  color: var(--muted);
+}
+
+/* Above the covering link, so each section link works on its own. */
+.doc-card-sections {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: auto 0 0;
+  padding: 6px 0 0;
+  list-style: none;
+}
+
+.doc-card-sections a {
+  display: inline-block;
+  padding: 3px 10px;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--text);
+  text-decoration: none;
+  background: var(--code-bg);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+}
+
+.doc-card-sections a:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.doc-card-sections a:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: var(--focus);
+}
+
+.home-help {
+  margin: 20px 0 0;
+  font-size: 0.9375rem;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+.home-help a {
+  font-weight: 500;
+}
+
+/* ---------- What it does ---------- */
+
+.features {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.feature {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 10px;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  transition: border-color 0.2s, box-shadow 0.2s, transform 0.2s;
+}
+
+.feature:hover {
+  border-color: var(--accent);
+  box-shadow: var(--shadow);
+  transform: translateY(-3px);
+}
+
+.feature-media {
+  overflow: hidden;
+  background: var(--side-bg);
+  border: 1px solid var(--line);
+  border-radius: calc(var(--radius-l) - 6px);
+}
+
+.feature-media img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+}
+
+.feature-text {
+  padding: 14px 10px 8px;
+}
+
+.feature h3 {
+  margin: 0;
+  font: 600 1.125rem / 1.3 var(--font-heading);
+  letter-spacing: -0.01em;
+}
+
+.feature h3 a {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.feature:hover h3 a {
+  color: var(--accent);
+}
+
+.feature p {
+  margin: 6px 0 0;
+  font-size: 0.9375rem;
+  line-height: 1.55;
+  color: var(--muted);
+}
+
+/* ---------- Share ---------- */
+
+.share {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px 32px;
+  padding: clamp(20px, 4vw, 32px);
+  background: var(--accent-soft);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+}
+
+.share-text {
+  flex: 1 1 280px;
+}
+
+.share-text h2 {
+  margin: 0;
+}
+
+.share-text p {
+  margin: 6px 0 0;
+  color: var(--text);
+}
+
+.share-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.share-sites {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.share-site {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  font-size: 18px;
+  color: var(--ink);
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  transition: border-color 0.15s, color 0.15s;
+}
+
+.share-site:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.share-site:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: var(--focus);
+}
+
+/* ---------- Phones ---------- */
+
+@media (max-width: 639px) {
+  .hero-actions .btn {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+
+  .hero-actions .btn-primary {
+    flex-basis: 100%;
+  }
+
+  .tour-bar {
+    height: 28px;
+  }
+
+  .tour-dots span {
+    width: 8px;
+    height: 8px;
+  }
+
+  .tour-play {
+    padding: 10px 18px 10px 14px;
+    font-size: 0.9375rem;
+  }
+
+  .tour-toggle {
+    right: 8px;
+    bottom: 8px;
+    width: 32px;
+    height: 32px;
+    font-size: 16px;
+  }
+
+  .dp-body {
+    gap: 14px;
+    padding: 16px;
+  }
+
+  .dp-seg span {
+    padding: 8px 10px;
+    font-size: 0.875rem;
+  }
+
+  /* Phones wrap the command instead: scrolling sideways there is fiddly. */
+  .dp .code-block pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .dp-next {
+    padding: 16px;
+  }
+
+  .dp-portals {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 2px;
+  }
+
+  .dp-portals dd {
+    margin-bottom: 8px;
+  }
+
+  .features {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ---------- Less motion ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-pill,
+  .hero-pill svg,
+  .tour-play,
+  .tour-toggle,
+  .dp-seg span,
+  .dp-chip span,
+  .dp-remove-chevron,
+  .doc-card,
+  .doc-card-arrow,
+  .feature,
+  .share-site {
+    transition: none;
+  }
+
+  .hero-pill:hover svg,
+  .doc-card:hover .doc-card-arrow,
+  .feature:hover {
+    transform: none;
+  }
+}

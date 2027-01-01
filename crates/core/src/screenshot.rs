@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use chrono::Local;
-use image::DynamicImage;
 use image::codecs::jpeg::JpegEncoder;
+use image::{DynamicImage, ImageDecoder};
 use serde::{Deserialize, Serialize};
 
 use crate::config::ImageFormat;
@@ -208,14 +208,26 @@ fn reencode_with(
     write_new(dir, format, |out| encode(&img, format, out))?.with(width, height, format)
 }
 
-/// Decodes the image at `source`, whatever its extension says.
-fn open_image(source: &Path) -> Result<DynamicImage> {
-    image::ImageReader::open(source)
+/// Decodes the image at `source`, whatever its extension says, and applies any
+/// EXIF orientation so the returned pixels are upright.
+pub fn open_image(source: &Path) -> Result<DynamicImage> {
+    let reader = image::ImageReader::open(source)
         .map_err(|e| Error::io(format!("opening {}", source.display()), e))?
         .with_guessed_format()
-        .map_err(|e| Error::io(format!("reading {}", source.display()), e))?
-        .decode()
-        .map_err(|e| Error::Image(format!("decoding {}: {e}", source.display())))
+        .map_err(|e| Error::io(format!("reading {}", source.display()), e))?;
+    let mut decoder =
+        reader.into_decoder().map_err(|e| Error::Image(format!("decoding {}: {e}", source.display())))?;
+    let mut limits = image::Limits::default();
+    limits
+        .reserve(decoder.total_bytes())
+        .map_err(|e| Error::Image(format!("decoding {}: {e}", source.display())))?;
+    decoder.set_limits(limits).map_err(|e| Error::Image(format!("decoding {}: {e}", source.display())))?;
+    let orientation =
+        decoder.orientation().map_err(|e| Error::Image(format!("decoding {}: {e}", source.display())))?;
+    let mut img = DynamicImage::from_decoder(decoder)
+        .map_err(|e| Error::Image(format!("decoding {}: {e}", source.display())))?;
+    img.apply_orientation(orientation);
+    Ok(img)
 }
 
 fn encode(img: &DynamicImage, format: ImageFormat, out: &mut BufWriter<File>) -> Result<()> {
@@ -457,5 +469,97 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let err = finish(&tmp.path().join("missing.png"), tmp.path(), ImageFormat::Png, None).unwrap_err();
         assert_eq!(err.code(), "io");
+    }
+
+    /// Encodes `img` as JPEG and inserts an EXIF APP1 segment with `orientation` (1..=8).
+    fn write_jpeg_with_exif_orientation(path: &Path, img: &DynamicImage, orientation: u16) {
+        let mut raw = Vec::new();
+        JpegEncoder::new_with_quality(&mut raw, 100).encode_image(&img.to_rgb8()).unwrap();
+        assert_eq!(&raw[..2], b"\xff\xd8");
+
+        let mut app1 = Vec::with_capacity(36);
+        app1.extend_from_slice(&[0xff, 0xe1, 0x00, 0x22]); // APP1, length 34
+        app1.extend_from_slice(b"Exif\0\0");
+        app1.extend_from_slice(b"II\x2a\x00\x08\x00\x00\x00"); // TIFF little-endian, IFD0 at 8
+        app1.extend_from_slice(&1u16.to_le_bytes()); // 1 entry
+        app1.extend_from_slice(&0x0112u16.to_le_bytes()); // Orientation tag
+        app1.extend_from_slice(&3u16.to_le_bytes()); // SHORT
+        app1.extend_from_slice(&1u32.to_le_bytes()); // count = 1
+        app1.extend_from_slice(&orientation.to_le_bytes());
+        app1.extend_from_slice(&[0x00, 0x00]); // pad value to 4 bytes
+        app1.extend_from_slice(&0u32.to_le_bytes()); // next IFD = 0
+
+        let mut out = Vec::with_capacity(raw.len() + app1.len());
+        out.extend_from_slice(&raw[..2]);
+        out.extend_from_slice(&app1);
+        out.extend_from_slice(&raw[2..]);
+        fs::write(path, out).unwrap();
+    }
+
+    /// A `w`x`h` image with four colored quadrants: TL=red, TR=green, BL=blue, BR=white.
+    fn quadrant_image(w: u32, h: u32) -> DynamicImage {
+        DynamicImage::ImageRgb8(RgbImage::from_fn(w, h, |x, y| match (x < w / 2, y < h / 2) {
+            (true, true) => Rgb([255, 0, 0]),
+            (false, true) => Rgb([0, 255, 0]),
+            (true, false) => Rgb([0, 0, 255]),
+            (false, false) => Rgb([255, 255, 255]),
+        }))
+    }
+
+    #[test]
+    fn open_image_applies_all_eight_exif_orientations() {
+        let tmp = tempfile::tempdir().unwrap();
+        let upright = quadrant_image(32, 16);
+
+        for orientation in 1u16..=8 {
+            let stored = match orientation {
+                1 => upright.clone(),
+                2 => upright.fliph(),
+                3 => upright.rotate180(),
+                4 => upright.flipv(),
+                5 => upright.fliph().rotate270(),
+                6 => upright.rotate270(),
+                7 => upright.fliph().rotate90(),
+                8 => upright.rotate90(),
+                _ => unreachable!(),
+            };
+            let path = tmp.path().join(format!("orient-{orientation}.jpg"));
+            write_jpeg_with_exif_orientation(&path, &stored, orientation);
+
+            let decoded = open_image(&path).unwrap();
+            assert_eq!(decoded.dimensions(), (32, 16), "orientation {orientation}");
+            let rgb = decoded.to_rgb8();
+            let tl = rgb.get_pixel(4, 4);
+            let tr = rgb.get_pixel(27, 4);
+            let bl = rgb.get_pixel(4, 11);
+            let br = rgb.get_pixel(27, 11);
+            assert!(tl[0] > 200 && tl[1] < 50 && tl[2] < 50, "orientation {orientation} TL={tl:?}");
+            assert!(tr[0] < 50 && tr[1] > 200 && tr[2] < 50, "orientation {orientation} TR={tr:?}");
+            assert!(bl[0] < 50 && bl[1] < 50 && bl[2] > 200, "orientation {orientation} BL={bl:?}");
+            assert!(br[0] > 200 && br[1] > 200 && br[2] > 200, "orientation {orientation} BR={br:?}");
+        }
+    }
+
+    #[test]
+    fn draw_on_and_crop_work_on_exif_rotated_photo_without_double_rotation() {
+        let tmp = tempfile::tempdir().unwrap();
+        let source = tmp.path().join("phone.jpg");
+        // Upright is 40x20; store rotated 270 deg with EXIF orientation 6 (Rotate90).
+        let upright = quadrant_image(40, 20);
+        write_jpeg_with_exif_orientation(&source, &upright.rotate270(), 6);
+
+        let crop = PixelRect { x: 10, y: 5, width: 8, height: 6 };
+        let cut = draw_on(&source, Some(&ink(40, 20, 12, 7)), Some(crop)).unwrap();
+        assert_eq!(cut.dimensions(), (8, 6));
+        assert_eq!(cut.to_rgb8().get_pixel(2, 2), &Rgb([255, 0, 0]));
+
+        let out = tmp.path().join("out");
+        let saved = save_image(&cut, &out, ImageFormat::Jpeg).unwrap();
+        assert_eq!((saved.width, saved.height), (8, 6));
+
+        let reopened = open_image(&saved.path).unwrap();
+        assert_eq!(reopened.dimensions(), (8, 6));
+        let px = reopened.to_rgb8().get_pixel(2, 2).0;
+        assert!(px[0] > 200 && px[1] < 50 && px[2] < 50, "saved pixel={px:?}");
     }
 }

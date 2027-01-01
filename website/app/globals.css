@@ -1,0 +1,1429 @@
+/* The site's base styles, the frame around every page (sidebar, top bar,
+   footer), and the parts every page shares: buttons, code blocks, "On this
+   page", search and messages. Colours come only from tokens.css; mixes of
+   them make the translucent and dimmed tones.
+
+   Breakpoints: the sidebar is a drawer below 1024px, "On this page" shows
+   as a column from 1280px, and phones are below 640px. */
+
+/* ---------- Base ---------- */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  /* Anchors land below the sticky top bar. */
+  scroll-padding-top: calc(var(--topbar-h) + 20px);
+  /* No jump sideways when the drawer or search stops the page scrolling. */
+  scrollbar-gutter: stable;
+  background: var(--page);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+/* The open drawer and the search dialog hold the page still behind them. */
+html:has(.shell[data-drawer='open']),
+html:has(.search-dialog[open]) {
+  overflow: hidden;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  min-height: 100dvh;
+  font: 400 16px/1.6 var(--font-body);
+  color: var(--text);
+  background: var(--page);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+p {
+  text-wrap: pretty;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  margin: 0 0 0.5em;
+  font-family: var(--font-heading);
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+  color: var(--ink);
+  text-wrap: balance;
+}
+
+h1 {
+  font-size: clamp(2rem, 1.7rem + 1.2vw, 2.5rem);
+  line-height: 1.1;
+  letter-spacing: -0.025em;
+}
+
+h2 {
+  font-size: 1.6rem;
+}
+
+h3 {
+  font-size: 1.25rem;
+}
+
+h4 {
+  font-size: 1.05rem;
+}
+
+img,
+video {
+  max-width: 100%;
+  height: auto;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+/* Links. :where() keeps these at no specificity, so any class restyles them. */
+:where(a) {
+  color: var(--accent);
+  text-decoration-line: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+  text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+}
+
+:where(a:hover) {
+  color: var(--accent-strong);
+  text-decoration-color: currentColor;
+}
+
+::selection {
+  color: var(--ink);
+  background: var(--accent-soft);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+hr {
+  margin: 2em 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+/* ---------- Code ---------- */
+
+code,
+kbd,
+pre,
+samp {
+  font-family: var(--font-mono);
+}
+
+/* Code in a sentence. The docs' prose.css may refine it. */
+:where(code) {
+  padding: 0.12em 0.38em;
+  font-size: 0.875em;
+  color: var(--code-ink);
+  background: var(--code-bg);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  overflow-wrap: break-word;
+  /* When it wraps, each line gets its own padding and border. */
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+:where(a) code {
+  color: inherit;
+}
+
+:where(pre) {
+  margin: 1.25em 0;
+  padding: 14px 16px;
+  overflow-x: auto;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--code-ink);
+  background: var(--code-bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  tab-size: 4;
+  scrollbar-width: thin;
+}
+
+:where(pre) code {
+  padding: 0;
+  font-size: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  /* Wraps as the pre does: on phones, anywhere. */
+  overflow-wrap: inherit;
+}
+
+/* A block of code with its language and a Copy button (see CopyHandler). */
+.code-block {
+  margin: 1.25em 0;
+  overflow: hidden;
+  background: var(--code-bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.code-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 38px;
+  padding: 4px 6px 4px 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.code-lang {
+  font: 500 12px/1 var(--font-body);
+  letter-spacing: 0.03em;
+  color: var(--muted);
+}
+
+.copy-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  margin-left: auto;
+  padding: 0 9px;
+  font: 500 12.5px/1 var(--font-body);
+  color: var(--muted);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-s);
+  cursor: pointer;
+  transition: color 0.15s, background-color 0.15s;
+}
+
+.copy-btn svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+.copy-btn:hover {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+}
+
+.copy-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+}
+
+/* While it says "Copied": a check in place of the copy icon. The mask's
+   colour only gives the shape; the check takes the text's colour. */
+.copy-btn[data-copied='true'] {
+  color: var(--ok);
+}
+
+.copy-btn[data-copied='true'] svg {
+  display: none;
+}
+
+.copy-btn[data-copied='true']::before {
+  content: '';
+  flex: none;
+  width: 14px;
+  height: 14px;
+  background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12.5 4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12.5 4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+.code-block pre {
+  margin: 0;
+  background: none;
+  border: 0;
+  border-radius: 0;
+}
+
+
+kbd {
+  display: inline-block;
+  min-width: 1.7em;
+  padding: 0.15em 0.4em;
+  font: 500 0.78em/1.3 var(--font-mono);
+  text-align: center;
+  white-space: nowrap;
+  color: var(--ink);
+  background: var(--code-bg);
+  border: 1px solid var(--line-strong);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+}
+
+kbd + kbd {
+  margin-left: 3px;
+}
+
+/* ---------- Shared pieces ---------- */
+
+.visually-hidden {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.skip-link {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 200;
+  padding: 10px 16px;
+  font-weight: 600;
+  color: var(--accent-ink);
+  text-decoration: none;
+  background: var(--accent);
+  border-radius: var(--radius-s);
+  transform: translateY(-200%);
+}
+
+.skip-link:focus {
+  outline: none;
+  box-shadow: var(--focus);
+  transform: none;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 0 18px;
+  font: 600 15px/1.2 var(--font-body);
+  color: var(--ink);
+  text-decoration: none;
+  white-space: nowrap;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-s);
+  cursor: pointer;
+  transition: background-color 0.15s, border-color 0.15s, color 0.15s;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.btn svg {
+  flex: none;
+  font-size: 1.15em;
+}
+
+.btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+}
+
+.btn-primary {
+  color: var(--accent-ink);
+  background: var(--accent);
+}
+
+.btn-primary:hover {
+  background: var(--accent-strong);
+}
+
+.btn-secondary {
+  color: var(--ink);
+  background: var(--raised);
+  border-color: var(--line-strong);
+}
+
+.btn-secondary:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.btn-ghost {
+  color: var(--accent);
+}
+
+.btn-ghost:hover {
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+}
+
+.btn-sm {
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 12px;
+  font-size: 14px;
+}
+
+.btn:disabled,
+.btn[aria-disabled='true'] {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* A square button holding only an icon; it must have an aria-label. */
+.icon-btn {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  font-size: 20px;
+  color: var(--muted);
+  text-decoration: none;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-s);
+  cursor: pointer;
+  transition: background-color 0.15s, color 0.15s;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.icon-btn:hover {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+}
+
+.icon-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 3px 10px;
+  font: 600 12.5px/1.3 var(--font-body);
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+  border-radius: 999px;
+}
+
+/* The theme toggle shows the theme it switches to: a moon in the light
+   theme, a sun in the dark one, chosen or the system's. */
+.theme-toggle .theme-icon-sun {
+  display: none;
+}
+
+:root[data-theme='dark'] .theme-toggle .theme-icon-sun {
+  display: block;
+}
+
+:root[data-theme='dark'] .theme-toggle .theme-icon-moon {
+  display: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .theme-toggle .theme-icon-sun {
+    display: block;
+  }
+
+  :root:not([data-theme='light']) .theme-toggle .theme-icon-moon {
+    display: none;
+  }
+}
+
+/* ---------- The frame: sidebar and page area ---------- */
+
+.shell-page {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+.content {
+  flex: 1 0 auto;
+  min-width: 0;
+}
+
+/* It takes focus from the skip link and Back to top, not from the keyboard. */
+.content:focus {
+  outline: none;
+}
+
+@media (min-width: 1024px) {
+  .shell-page {
+    margin-left: var(--sidebar-w);
+  }
+}
+
+.sidebar {
+  /* The brightest text on the dark sidebar (white, where light-dark() is known). */
+  --side-strong: var(--side-text);
+
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  width: var(--sidebar-w);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  font-size: 14.5px;
+  color: var(--side-text);
+  background: var(--side-bg);
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--side-muted) 45%, transparent) transparent;
+}
+
+/* The brand block: the accent, with white text on it. The dark theme's
+   accent is too light for white text, so there it is mixed down with the
+   sidebar's colour (6:1 against the text). Without light-dark(), the
+   tokens' own pair applies: the accent with its ink. */
+.sidebar-brand {
+  --brand-bg: var(--accent);
+  --brand-ink: var(--accent-ink);
+
+  padding: 18px 16px 16px;
+  color: var(--brand-ink);
+  background: var(--brand-bg);
+}
+
+@supports (color: light-dark(#000, #fff)) {
+  .sidebar {
+    --side-strong: light-dark(var(--page), var(--ink));
+  }
+
+  .sidebar-brand {
+    --brand-bg: light-dark(var(--accent), color-mix(in srgb, var(--accent) 52%, var(--side-bg)));
+    --brand-ink: light-dark(var(--accent-ink), var(--ink));
+  }
+}
+
+.brand {
+  position: relative;
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  grid-template-rows: auto auto;
+  align-items: center;
+  column-gap: 12px;
+  margin-bottom: 14px;
+}
+
+.brand-icon {
+  grid-column: 1;
+  grid-row: 1 / 3;
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--side-bg) 35%, transparent);
+}
+
+.brand-name {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: end;
+  justify-self: start;
+  font: 600 20px/1.15 var(--font-heading);
+  letter-spacing: -0.02em;
+  color: inherit;
+  text-decoration: none;
+}
+
+/* The icon beside the name is part of the same link. */
+.brand-name::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  transform: translateY(-50%);
+}
+
+.brand-version {
+  grid-column: 2;
+  grid-row: 2;
+  align-self: start;
+  justify-self: start;
+  margin-top: 1px;
+  font: 500 12.5px/1.35 var(--font-body);
+  color: inherit;
+  text-decoration: none;
+  opacity: 0.9;
+}
+
+.brand-version:hover {
+  text-decoration: underline;
+  opacity: 1;
+}
+
+.sidebar-close {
+  grid-column: 3;
+  grid-row: 1 / 3;
+}
+
+/* A button that looks like the search field it opens. */
+.search-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 40px;
+  padding: 0 8px 0 12px;
+  font: 400 14px/1 var(--font-body);
+  color: var(--muted);
+  text-align: left;
+  background: var(--page);
+  border: 1px solid transparent;
+  border-radius: 8px;
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--side-bg) 30%, transparent);
+  cursor: pointer;
+  transition: color 0.15s, box-shadow 0.15s;
+}
+
+.search-field:hover {
+  color: var(--text);
+  box-shadow: 0 3px 10px color-mix(in srgb, var(--side-bg) 40%, transparent);
+}
+
+.search-field-icon {
+  flex: none;
+  font-size: 17px;
+}
+
+.search-field-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.search-field-keys {
+  display: flex;
+  flex: none;
+}
+
+.search-field kbd {
+  font-size: 11px;
+}
+
+.sidebar-nav {
+  flex: 1 0 auto;
+  padding: 14px 10px 20px;
+}
+
+.nav-list {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nav-link {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 38px;
+  padding: 7px 12px;
+  font-weight: 500;
+  color: var(--side-text);
+  text-decoration: none;
+  border-radius: var(--radius-s);
+  transition: background-color 0.15s, color 0.15s;
+}
+
+.nav-link:hover {
+  color: var(--side-strong);
+  background: var(--side-hover);
+}
+
+.nav-link[aria-current='page'] {
+  font-weight: 600;
+  color: var(--side-strong);
+  background: var(--side-active);
+}
+
+/* The current page's bar on the left. */
+.nav-link[aria-current='page']::before {
+  content: '';
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  left: 0;
+  width: 3px;
+  background: var(--accent);
+  border-radius: 0 3px 3px 0;
+}
+
+.nav-icon {
+  flex: none;
+  font-size: 18px;
+  color: var(--side-muted);
+}
+
+.nav-link:hover .nav-icon,
+.nav-link[aria-current='page'] .nav-icon {
+  color: currentColor;
+}
+
+/* The current page's sections, on a line down from its icon. */
+.nav-sections {
+  margin: 2px 0 8px 21px;
+  padding: 0 0 0 10px;
+  list-style: none;
+  border-left: 1px solid var(--side-line);
+}
+
+.nav-section {
+  display: block;
+  padding: 5px 10px;
+  font-size: 13.5px;
+  line-height: 1.4;
+  color: var(--side-muted);
+  text-decoration: none;
+  border-radius: var(--radius-s);
+}
+
+.nav-section:hover {
+  color: var(--side-strong);
+  background: var(--side-hover);
+}
+
+.nav-group {
+  margin: 22px 12px 6px;
+  font: 600 11.5px/1.2 var(--font-body);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--side-muted);
+}
+
+.nav-link--out {
+  font-weight: 400;
+}
+
+.nav-out {
+  flex: none;
+  margin-left: -4px;
+  font-size: 13px;
+  color: var(--side-muted);
+}
+
+.sidebar-foot {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px;
+  background: var(--side-bg);
+  border-top: 1px solid var(--side-line);
+}
+
+.sidebar .icon-btn {
+  color: var(--side-text);
+}
+
+.sidebar .icon-btn:hover {
+  color: var(--side-strong);
+  background: var(--side-hover);
+}
+
+.sidebar :focus-visible {
+  outline: 2px solid var(--side-strong);
+  outline-offset: -2px;
+  box-shadow: none;
+}
+
+/* On the accent, things keep the block's own colours. */
+.sidebar-brand .icon-btn {
+  color: inherit;
+}
+
+.sidebar-brand .icon-btn:hover {
+  color: inherit;
+  background: color-mix(in srgb, var(--side-bg) 22%, transparent);
+}
+
+.sidebar-brand :focus-visible {
+  outline: 2px solid var(--brand-ink);
+  outline-offset: 2px;
+}
+
+/* Below 1024px the sidebar is a drawer from the left, over a dimmed page. */
+@media (max-width: 1023.98px) {
+  .sidebar {
+    width: min(var(--sidebar-w), calc(100vw - 48px));
+    box-shadow: var(--shadow-l);
+    transform: translateX(-100%);
+    /* Hidden, it is out of the tab order and the accessibility tree too. */
+    visibility: hidden;
+    transition: transform 0.25s ease, visibility 0s linear 0.25s;
+  }
+
+  .sidebar[data-open='true'] {
+    transform: none;
+    visibility: visible;
+    transition: transform 0.25s ease, visibility 0s;
+  }
+
+  .shell-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    background: color-mix(in srgb, var(--side-bg) 55%, transparent);
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 0.25s ease, visibility 0s linear 0.25s;
+  }
+
+  .shell[data-drawer='open'] .shell-backdrop {
+    opacity: 1;
+    visibility: visible;
+    transition: opacity 0.25s ease, visibility 0s;
+  }
+
+  .wide-only {
+    display: none !important;
+  }
+}
+
+@media (min-width: 1024px) {
+  .shell-backdrop,
+  .sidebar-close,
+  .narrow-only {
+    display: none !important;
+  }
+}
+
+/* ---------- Top bar ---------- */
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: var(--topbar-h);
+  padding: 0 10px;
+  background: color-mix(in srgb, var(--page) 86%, transparent);
+  border-bottom: 1px solid var(--line);
+  -webkit-backdrop-filter: saturate(1.4) blur(12px);
+  backdrop-filter: saturate(1.4) blur(12px);
+}
+
+@media (min-width: 1024px) {
+  .topbar {
+    justify-content: flex-end;
+    padding: 0 24px;
+  }
+}
+
+.topbar-start,
+.topbar-end {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.topbar-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 8px;
+  font: 600 18px/1 var(--font-heading);
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  text-decoration: none;
+  border-radius: var(--radius-s);
+}
+
+.topbar-brand img {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+}
+
+.topbar-end .btn {
+  margin-right: 8px;
+}
+
+/* ---------- Page layout ---------- */
+
+/* A docs page: the reading column, and from 1280px "On this page" beside it. */
+.page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  column-gap: 48px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 40px 48px 72px;
+}
+
+.page-main {
+  width: 100%;
+  min-width: 0;
+  max-width: var(--content-w);
+  margin: 0 auto;
+}
+
+.page-aside {
+  display: none;
+}
+
+@media (min-width: 1280px) {
+  .page {
+    grid-template-columns: minmax(0, var(--content-w)) var(--toc-w);
+    justify-content: center;
+  }
+
+  .page-main {
+    margin: 0;
+  }
+
+  .page-aside {
+    position: sticky;
+    top: calc(var(--topbar-h) + 24px);
+    display: block;
+    align-self: start;
+    max-height: calc(100vh - var(--topbar-h) - 48px);
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+}
+
+/* The home page (wider, no aside) and pages centred on their own (the 404). */
+.page.page--home,
+.page.page--center {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.page--home .page-main {
+  max-width: 1080px;
+  margin: 0 auto;
+}
+
+.page--center .page-main {
+  margin: 0 auto;
+}
+
+@media (max-width: 1023.98px) {
+  .page {
+    padding: 32px 32px 64px;
+  }
+}
+
+@media (max-width: 639px) {
+  .page {
+    padding: 24px 20px 56px;
+  }
+}
+
+/* ---------- On this page ---------- */
+
+.toc {
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+
+.toc-label {
+  margin: 0 0 10px;
+  font: 600 12px/1.2 var(--font-body);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.toc-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-left: 1px solid var(--line);
+}
+
+.toc-link {
+  display: block;
+  margin-left: -1px;
+  padding: 5px 0 5px 14px;
+  color: var(--muted);
+  text-decoration: none;
+  border-left: 2px solid transparent;
+  transition: color 0.15s, border-color 0.15s;
+}
+
+.toc-item--sub .toc-link {
+  padding-left: 26px;
+  font-size: 0.96em;
+}
+
+.toc-link:hover {
+  color: var(--ink);
+}
+
+.toc-link[aria-current='location'] {
+  font-weight: 500;
+  color: var(--accent);
+  border-left-color: var(--accent);
+}
+
+.toc-link:focus-visible {
+  outline-offset: -2px;
+}
+
+.toc-top {
+  margin-top: 14px;
+  padding: 4px 0;
+  font: 500 13px/1.4 var(--font-body);
+  color: var(--muted);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.toc-top:hover {
+  color: var(--accent);
+}
+
+/* Folded at the top of the page, below 1280px. */
+.toc-inline {
+  margin: 0 0 28px;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.toc-inline > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px;
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--ink);
+  list-style: none;
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.toc-inline > summary::-webkit-details-marker {
+  display: none;
+}
+
+.toc-inline > summary:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+}
+
+.toc-inline-chevron {
+  flex: none;
+  font-size: 18px;
+  color: var(--muted);
+  transition: transform 0.2s ease;
+}
+
+.toc-inline[open] .toc-inline-chevron {
+  transform: rotate(180deg);
+}
+
+.toc-inline nav {
+  padding: 0 14px 12px;
+  font-size: 14px;
+}
+
+@media (min-width: 1280px) {
+  .toc-inline {
+    display: none;
+  }
+}
+
+/* ---------- Search ---------- */
+
+.search-dialog {
+  width: min(640px, calc(100vw - 32px));
+  max-width: none;
+  max-height: min(620px, calc(100vh - 12vh - 32px));
+  margin: 12vh auto auto;
+  padding: 0;
+  overflow: hidden;
+  color: var(--text);
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  box-shadow: var(--shadow-l);
+}
+
+.search-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.search-dialog::backdrop {
+  background: color-mix(in srgb, var(--side-bg) 50%, transparent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .search-dialog[open] {
+    animation: search-in 0.16s ease-out;
+  }
+}
+
+@keyframes search-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.99);
+  }
+}
+
+@media (max-width: 639px) {
+  .search-dialog {
+    width: calc(100vw - 24px);
+    max-height: calc(100dvh - 24px);
+    margin-top: 12px;
+  }
+}
+
+.search-panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.search-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  padding: 0 10px 0 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+/* The field has no box of its own: the line under it shows the focus. */
+.search-head:focus-within {
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+.search-head-icon {
+  flex: none;
+  font-size: 20px;
+  color: var(--muted);
+}
+
+.search-input {
+  flex: 1;
+  min-width: 0;
+  height: 58px;
+  padding: 0;
+  font: 400 17px/1.2 var(--font-body);
+  color: var(--ink);
+  background: transparent;
+  border: 0;
+  outline: none;
+}
+
+.search-input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+.search-body {
+  flex: 1;
+  min-height: 0;
+  padding: 4px 8px 10px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+.search-list:empty {
+  display: none;
+}
+
+.search-group {
+  padding: 12px 10px 6px;
+  font: 600 11.5px/1.2 var(--font-body);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.search-option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 10px;
+  border-radius: var(--radius);
+  cursor: pointer;
+  scroll-margin: 8px;
+}
+
+.search-option[aria-selected='true'] {
+  background: var(--accent-soft);
+}
+
+.search-option-text {
+  display: grid;
+  flex: 1;
+  gap: 1px;
+  min-width: 0;
+}
+
+.search-option-title,
+.search-option-detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.search-option-title {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--ink);
+}
+
+.search-option-detail {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.search-option mark {
+  padding: 0 1px;
+  color: inherit;
+  background: var(--mark);
+  border-radius: 2px;
+}
+
+.search-option-go {
+  flex: none;
+  font-size: 16px;
+  color: var(--accent);
+  opacity: 0;
+}
+
+.search-option[aria-selected='true'] .search-option-go {
+  opacity: 1;
+}
+
+.search-message {
+  margin: 0;
+  padding: 24px 12px;
+  font-size: 14.5px;
+  text-align: center;
+  color: var(--muted);
+}
+
+.search-foot {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  padding: 10px 16px;
+  font-size: 12.5px;
+  color: var(--muted);
+  border-top: 1px solid var(--line);
+}
+
+/* Phones have no arrow keys to hint at. */
+@media (max-width: 639px) {
+  .search-foot {
+    display: none;
+  }
+}
+
+/* ---------- Messages ---------- */
+
+.toaster {
+  position: fixed;
+  bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+  left: 50%;
+  z-index: 100;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.toast {
+  margin: 0;
+  padding: 10px 18px;
+  font: 500 14px/1.4 var(--font-body);
+  text-align: center;
+  color: var(--page);
+  background: var(--ink);
+  border-radius: 999px;
+  box-shadow: var(--shadow-l);
+  /* As long as Toaster keeps the message (2.4 s). */
+  animation: toast-life 2.4s ease both;
+}
+
+@keyframes toast-life {
+  0% {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+
+  8%,
+  88% {
+    opacity: 1;
+    transform: none;
+  }
+
+  100% {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+/* ---------- Footer ---------- */
+
+.site-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 22px;
+  padding: 22px 24px calc(26px + env(safe-area-inset-bottom, 0px));
+  font-size: 13.5px;
+  line-height: 1.5;
+  text-align: center;
+  color: var(--muted);
+  border-top: 1px solid var(--line);
+}
+
+.site-footer p {
+  margin: 0;
+}
+
+.footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.site-footer a {
+  color: inherit;
+}
+
+.site-footer a:hover {
+  color: var(--accent);
+}
+
+/* ---------- Page not found ---------- */
+
+.not-found {
+  padding: 10vh 0 6vh;
+  text-align: center;
+}
+
+.not-found h1 {
+  margin: 16px 0 10px;
+}
+
+.not-found-lead {
+  max-width: 34em;
+  margin: 0 auto 28px;
+  font-size: 17px;
+  color: var(--muted);
+}
+
+.not-found-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+/* ---------- Less motion ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar,
+  .sidebar[data-open='true'],
+  .shell-backdrop,
+  .shell[data-drawer='open'] .shell-backdrop,
+  .toc-inline-chevron {
+    transition: none;
+  }
+
+  .toast {
+    animation: none;
+  }
+}
+
+/* ---------- Print ---------- */
+
+@media print {
+  .sidebar,
+  .shell-backdrop,
+  .topbar,
+  .skip-link,
+  .page-aside,
+  .toc-inline,
+  .toaster,
+  .search-dialog,
+  .copy-btn,
+  .btn {
+    display: none !important;
+  }
+
+  .shell-page {
+    margin-left: 0;
+  }
+
+  .page {
+    display: block;
+    padding: 0;
+  }
+
+  .page-main {
+    max-width: none;
+  }
+
+  /* Paper can't scroll sideways. */
+  :where(pre),
+  .code-block pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+}

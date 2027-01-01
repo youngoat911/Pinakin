@@ -1,0 +1,83 @@
+# Builds the website (website/: a Next.js site that shows the docs in docs/
+# and the downloads) and puts it on GitHub Pages (D124), on each push to main
+# that changes the docs or the site. A pull request that changes them gets
+# the build only: a broken link between the docs fails it. Pages must be set
+# to "GitHub Actions" in the repository's settings (Settings › Pages ›
+# Source).
+name: Website
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - docs/**
+      - website/**
+      - media/pinakin-showcase.gif
+      - app/src-tauri/icons/src/icon.svg
+      - Cargo.toml
+      - .github/workflows/website.yml
+  pull_request:
+    paths:
+      - docs/**
+      - website/**
+      - media/pinakin-showcase.gif
+      - app/src-tauri/icons/src/icon.svg
+      - Cargo.toml
+      - .github/workflows/website.yml
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: website-${{ github.ref }}
+  # A newer push to a pull request replaces its build; a deploy always
+  # finishes.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: build the site
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: website
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+          cache: npm
+          cache-dependency-path: website/package-lock.json
+
+      - name: Install
+        run: npm ci --no-audit --no-fund
+
+      - name: Build
+        run: npm run build
+        env:
+          # GitHub Pages serves the site at /Pinakin/, the repository's
+          # name. Its paths are case-sensitive: /pinakin/ doesn't exist.
+          PAGES_BASE_PATH: /Pinakin
+          NEXT_TELEMETRY_DISABLED: "1"
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: website/out
+
+  deploy:
+    name: publish on GitHub Pages
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

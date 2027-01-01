@@ -1,9 +1,12 @@
+use std::io::{ErrorKind, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+use clap::builder::RangedU64ValueParser;
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use pinakin_core::{ImageFormat, Rect};
 use pinakin_daemon::client::{self, ClientError, START_TIMEOUT};
+use pinakin_daemon::protocol;
 use pinakin_daemon::protocol::{
     ActivityKind, Client, ClientKind, PrivateArgs, RecordArgs, Reply, Request, Response, ScreenshotArgs,
     StopArgs,
@@ -36,8 +39,20 @@ enum Command {
     },
     /// Run the MCP server for AI agents on stdin and stdout.
     Mcp,
+    /// Print the completion script for a shell.
+    #[command(hide = true)]
+    Completions { shell: clap_complete::Shell },
     /// Run the background service that owns all capture.
     Daemon,
+    /// List recent captures, newest first: time, kind, size and path. Starts the daemon if needed.
+    List {
+        /// How many to list, 1 to 200.
+        #[arg(long, value_name = "N", default_value_t = protocol::DEFAULT_LIST_LIMIT, value_parser = list_limit())]
+        limit: usize,
+        /// List captures of one kind only.
+        #[arg(long, value_enum)]
+        kind: Option<pinakin_core::captures::CaptureKind>,
+    },
     /// Show whether the daemon is running.
     Status,
 }
@@ -63,7 +78,7 @@ struct ShotArgs {
     format: Option<ImageFormat>,
 
     /// Output folder (default from config, else $XDG_PICTURES_DIR/Pinakin).
-    #[arg(long, value_name = "DIR")]
+    #[arg(long, value_name = "DIR", value_hint = clap::ValueHint::DirPath)]
     dir: Option<PathBuf>,
 }
 
@@ -83,13 +98,17 @@ struct ToggleArgs {
     fps: Option<u32>,
 
     /// Output folder (default from config, else $XDG_VIDEOS_DIR/Pinakin).
-    #[arg(long, value_name = "DIR")]
+    #[arg(long, value_name = "DIR", value_hint = clap::ValueHint::DirPath)]
     dir: Option<PathBuf>,
 }
 
 fn parse_fps(s: &str) -> Result<u32, String> {
     let fps: u32 = s.parse().map_err(|_| format!("not a number: {s:?}"))?;
     pinakin_core::config::check_fps(fps)
+}
+
+fn list_limit() -> RangedU64ValueParser<usize> {
+    RangedU64ValueParser::new().range(1..=protocol::MAX_LIST_LIMIT as u64)
 }
 
 fn parse_region(s: &str) -> Result<Rect, String> {
@@ -130,7 +149,11 @@ async fn main() -> ExitCode {
         Command::Toggle(args) => toggle(args, cli.verbose).await,
         Command::Private { state } => private(state, cli.verbose).await,
         Command::Mcp => mcp(cli.verbose).await,
+        Command::Completions { shell } => completions(shell),
         Command::Daemon => daemon().await,
+        Command::List { limit, kind } => {
+            list(protocol::ListArgs { limit: Some(limit), kind }, cli.verbose).await
+        }
         Command::Status => status().await,
     }
 }
@@ -258,6 +281,19 @@ async fn private(state: Option<OnOff>, verbose: bool) -> ExitCode {
     }
 }
 
+/// Prints the script that completes `pinakin` in `shell` (D134).
+fn completions(shell: clap_complete::Shell) -> ExitCode {
+    use std::io::Write;
+
+    let mut cli = <Cli as clap::CommandFactory>::command();
+    let mut script = Vec::new();
+    clap_complete::generate(shell, &mut cli, "pinakin", &mut script);
+    match std::io::stdout().write_all(&script) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => fail("io", format!("writing the script: {e}")),
+    }
+}
+
 async fn mcp(verbose: bool) -> ExitCode {
     let socket = match socket() {
         Ok(s) => s,
@@ -268,6 +304,54 @@ async fn mcp(verbose: bool) -> ExitCode {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => fail("mcp", e),
     }
+}
+
+async fn list(args: protocol::ListArgs, verbose: bool) -> ExitCode {
+    let socket = match socket() {
+        Ok(s) => s,
+        Err(code) => return code,
+    };
+    let request = Request::ListCaptures(args).by(me());
+    let response = client::call_or_start(&socket, &request, || spawn_daemon(verbose), START_TIMEOUT).await;
+    let captures = match response {
+        Ok(Response::Ok(Reply::Captures(list))) => list.captures,
+        Ok(Response::Ok(other)) => return fail("daemon_protocol", format!("unexpected reply {other:?}")),
+        Ok(Response::Error(e)) => return fail(&e.code, e.message),
+        Err(e) => return fail(e.code(), e),
+    };
+    if captures.is_empty() {
+        eprintln!("pinakin: no captures found");
+        return ExitCode::SUCCESS;
+    }
+    let lines: String = captures.iter().map(capture_line).collect();
+    match std::io::stdout().write_all(lines.as_bytes()) {
+        // A closed pipe is fine: `pinakin list | head -n 1` has seen enough.
+        Err(e) if e.kind() != ErrorKind::BrokenPipe => fail("io", format!("writing the list: {e}")),
+        _ => ExitCode::SUCCESS,
+    }
+}
+
+/// The path comes last and as it is, so scripts can take the rest of the line.
+fn capture_line(c: &pinakin_core::captures::CaptureInfo) -> String {
+    // `modified` is RFC 3339 in local time; people need no fractions or offset.
+    let time = c.modified.get(..19).unwrap_or(&c.modified).replace('T', " ");
+    let kind = c.kind.to_possible_value().map(|v| v.get_name().to_owned()).unwrap_or_default();
+    format!("{time}  {kind:<10}  {:>7}  {}\n", format_bytes(c.size_bytes), c.path.display())
+}
+
+/// `2.4 MB`, as the app shows it.
+fn format_bytes(n: u64) -> String {
+    const UNITS: [&str; 4] = ["kB", "MB", "GB", "TB"];
+    if n < 1000 {
+        return format!("{n} B");
+    }
+    let (mut size, mut unit) = (n as f64 / 1000.0, 0);
+    while size >= 1000.0 && unit + 1 < UNITS.len() {
+        size /= 1000.0;
+        unit += 1;
+    }
+    let digits = if size < 10.0 { 1 } else { 0 };
+    format!("{size:.digits$} {}", UNITS[unit])
 }
 
 async fn status() -> ExitCode {

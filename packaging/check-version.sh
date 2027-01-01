@@ -36,7 +36,7 @@ if [ -n "$tag" ]; then
   check "the tag" "$tag" "v$version"
 fi
 check "app/src-tauri/tauri.conf.json" "$(sed -n 's/^  "version": "\(.*\)",$/\1/p' app/src-tauri/tauri.conf.json)"
-for crate in pinakin-core pinakin-daemon pinakin-mcp pinakin-cli pinakin-app; do
+for crate in pinakin-core pinakin-daemon pinakin-library pinakin-mcp pinakin-cli pinakin-app; do
   check "Cargo.lock: $crate" "$(awk -v n="name = \"$crate\"" '$0 == n { getline; gsub(/^version = "|"$/, ""); print }' Cargo.lock)"
 done
 check "$spec: Version" "$(sed -n 's/^Version:[[:space:]]*//p' "$spec")"

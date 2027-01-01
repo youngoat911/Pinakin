@@ -16,7 +16,7 @@ use pinakin_core::{Display, Rect};
 use pinakin_daemon::recording::VideoSource;
 use pinakin_daemon::server::{self, Options, Started};
 use pinakin_mcp::{Launcher, Pinakin};
-use rmcp::model::{CallToolRequestParams, CallToolResult, ContentBlock};
+use rmcp::model::{CallToolRequestParams, CallToolResult, ContentBlock, ToolAnnotations};
 use rmcp::service::RunningService;
 use rmcp::{RoleClient, ServiceExt};
 use serde_json::{Value, json};
@@ -202,6 +202,43 @@ async fn all_tools_from_the_plan_are_offered() {
     h.stop().await;
 }
 
+/// Clients read these hints to decide how carefully to ask the user. A new
+/// tool fails here until it has all of them and a line in the table.
+#[tokio::test(flavor = "multi_thread")]
+async fn every_tool_has_annotations() {
+    let table = [
+        // name, title, read-only, destructive, idempotent
+        ("extract_frames", "Look at frames of a recording", true, false, true),
+        ("latest_screenshots", "Look at recent screenshots", true, false, true),
+        ("list_captures", "List screenshots and recordings", true, false, true),
+        ("list_displays", "List monitors", true, false, true),
+        ("record_start", "Start a recording", false, false, false),
+        ("record_status", "Show recordings in progress", true, false, true),
+        ("record_stop", "Stop a recording", false, false, true),
+        ("screenshot", "Take a screenshot", false, false, false),
+    ];
+    // Listing the tools needs no daemon.
+    let tmp = tempfile::tempdir().unwrap();
+    let client = connect(Pinakin::new(tmp.path().join("missing.sock"), no_launch())).await;
+    let tools = client.list_all_tools().await.unwrap();
+    for tool in &tools {
+        let name = &*tool.name;
+        let Some(&(_, title, read_only, destructive, idempotent)) = table.iter().find(|row| row.0 == name)
+        else {
+            panic!("{name} is not in the table");
+        };
+        let expected = ToolAnnotations::with_title(title)
+            .read_only(read_only)
+            .destructive(destructive)
+            .idempotent(idempotent)
+            // No tool reaches outside this machine.
+            .open_world(false);
+        assert_eq!(tool.annotations.as_ref(), Some(&expected), "{name}");
+    }
+    assert_eq!(tools.len(), table.len());
+    let _ = client.cancel().await;
+}
+
 /// M4: the agent captures a screenshot and gets the image.
 #[tokio::test(flavor = "multi_thread")]
 async fn screenshot_returns_the_image_and_its_path() {
@@ -317,6 +354,65 @@ async fn latest_screenshots_are_newest_first() {
 
     let one = h.call("latest_screenshots", json!({"n": 1})).await;
     assert_eq!(images(&one).len(), 1);
+    h.stop().await;
+}
+
+/// Ordinary files in the capture folders, here also Library folders, are not
+/// captures, so no capture tool gives them to an agent.
+#[tokio::test(flavor = "multi_thread")]
+async fn capture_tools_leave_out_ordinary_files() {
+    let h = Harness::start().await;
+    // The daemon reads the config on every request.
+    let config = h.shots.parent().unwrap().join("config.toml");
+    let mut toml = std::fs::read_to_string(&config).unwrap();
+    toml += &format!("[library]\nfolders = ['{}', '{}']\n", h.shots.display(), h.videos.display());
+    std::fs::write(&config, toml).unwrap();
+
+    let mut shots = Vec::new();
+    for _ in 0..2 {
+        let r = h.call("screenshot", json!({})).await;
+        assert!(!is_error(&r), "{r:?}");
+        shots.push(texts(&r)[0]["id"].as_str().unwrap().to_owned());
+    }
+    let started = h.call("record_start", json!({"fps": 30})).await;
+    assert!(!is_error(&started), "{started:?}");
+    let recording = texts(&started)[0]["id"].as_str().unwrap().to_owned();
+    tokio::time::sleep(Duration::from_millis(1000)).await;
+    let saved = h.call("record_stop", json!({"id": recording})).await;
+    assert!(!is_error(&saved), "{saved:?}");
+    let saved = PathBuf::from(texts(&saved)[0]["path"].as_str().unwrap());
+
+    // Written last, so they are the newest files in their folders.
+    let photo = image::RgbImage::new(4, 3);
+    for name in ["holiday.png", "IMG_0001.jpg", "screenshot-of-my-bank.png"] {
+        photo.save(h.shots.join(name)).unwrap();
+    }
+    // A video that would give frames if it could be read.
+    let video = h.videos.join("holiday.mp4");
+    std::fs::copy(&saved, &video).unwrap();
+
+    let ids = |mut ids: Vec<String>| {
+        ids.sort();
+        ids
+    };
+    // The largest limit, so that no file is left out for lack of room.
+    let r = h.call("list_captures", json!({"limit": 200})).await;
+    assert!(!is_error(&r), "{r:?}");
+    let listed = texts(&r)[0]["captures"].as_array().unwrap().clone();
+    assert_eq!(
+        ids(listed.iter().map(|c| c["id"].as_str().unwrap().to_owned()).collect()),
+        ids(shots.iter().cloned().chain([recording]).collect())
+    );
+
+    let r = h.call("latest_screenshots", json!({"n": 10})).await;
+    assert!(!is_error(&r), "{r:?}");
+    assert_eq!(ids(texts(&r).iter().map(|t| t["id"].as_str().unwrap().to_owned()).collect()), ids(shots));
+
+    let r = h.call("extract_frames", json!({"path": video, "timestamps": [0]})).await;
+    assert_eq!(error_code(&r), "path_not_allowed");
+    assert!(images(&r).is_empty());
+    let r = h.call("extract_frames", json!({"path": saved, "timestamps": [0]})).await;
+    assert!(!is_error(&r), "{r:?}");
     h.stop().await;
 }
 

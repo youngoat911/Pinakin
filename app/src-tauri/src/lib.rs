@@ -7,6 +7,7 @@ pub mod autostart;
 pub mod error;
 pub mod gallery;
 pub mod hiding;
+pub mod library;
 pub mod recent;
 pub mod select;
 pub mod settings;

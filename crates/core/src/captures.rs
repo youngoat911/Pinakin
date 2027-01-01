@@ -12,6 +12,7 @@ use crate::error::{Error, Result};
 
 /// What a capture is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "clap", derive(clap::ValueEnum), value(rename_all = "snake_case"))]
 #[serde(rename_all = "snake_case")]
 pub enum CaptureKind {
     Screenshot,

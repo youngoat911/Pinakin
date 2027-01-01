@@ -1,4 +1,4 @@
-//! Output folders and timestamped file names.
+//! Output and Library folders, and timestamped file names.
 
 use std::fs::{self, File, OpenOptions};
 use std::io::ErrorKind;
@@ -30,6 +30,26 @@ pub fn default_video_dir() -> Result<PathBuf> {
         return Ok(videos.join(APP_DIR));
     }
     dirs::home_dir().map(|home| home.join("Videos").join(APP_DIR)).ok_or(Error::NoOutputDir)
+}
+
+/// The Library's default folders: the system's Pictures, Videos and Downloads
+/// folders, in that order, as far as they exist. The system names them, so
+/// they can be in any language. None is created.
+pub fn default_library_dirs() -> Vec<PathBuf> {
+    let found = [dirs::picture_dir(), dirs::video_dir(), dirs::download_dir()];
+    library_dirs(found, dirs::home_dir().as_deref())
+}
+
+/// Keeps the folders that exist, once each. `home` is left out: a system
+/// folder that points there would put every file in the Library.
+fn library_dirs(found: [Option<PathBuf>; 3], home: Option<&Path>) -> Vec<PathBuf> {
+    let mut folders = Vec::new();
+    for dir in found.into_iter().flatten() {
+        if dir.is_dir() && Some(dir.as_path()) != home && !folders.contains(&dir) {
+            folders.push(dir);
+        }
+    }
+    folders
 }
 
 /// Pinakin's state folder, for the audit log, approvals and restore tokens:
@@ -135,10 +155,56 @@ mod tests {
     }
 
     #[test]
+    fn library_dirs_keep_existing_folders_in_order() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (pictures, videos) = (tmp.path().join("Bilder"), tmp.path().join("Vidéos"));
+        fs::create_dir(&pictures).unwrap();
+        fs::create_dir(&videos).unwrap();
+
+        let found = [Some(videos.clone()), None, Some(pictures.clone())];
+        assert_eq!(library_dirs(found, None), [videos, pictures]);
+    }
+
+    #[test]
+    fn library_dirs_leave_out_what_is_not_a_folder() {
+        let tmp = tempfile::tempdir().unwrap();
+        let missing = tmp.path().join("missing");
+        let file = tmp.path().join("file");
+        fs::write(&file, b"").unwrap();
+
+        let found = [Some(missing.clone()), Some(file), None];
+        assert!(library_dirs(found, None).is_empty());
+        assert!(!missing.exists(), "a missing folder is not created");
+    }
+
+    #[test]
+    fn library_dirs_leave_out_home_and_repeats() {
+        let home = tempfile::tempdir().unwrap();
+        let shared = home.path().join("shared");
+        fs::create_dir(&shared).unwrap();
+
+        let found = [Some(home.path().to_owned()), Some(shared.clone()), Some(shared.clone())];
+        assert_eq!(library_dirs(found, Some(home.path())), [shared]);
+    }
+
+    #[test]
     fn default_dir_ends_with_app_dir() {
         // Depends on the environment, but must always end in our folder when it resolves.
         if let Ok(dir) = default_screenshot_dir() {
             assert!(dir.ends_with(APP_DIR));
         }
+    }
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod macos_tests {
+    use super::*;
+
+    #[test]
+    fn folders_are_in_the_macos_places() {
+        let home = dirs::home_dir().unwrap();
+        assert_eq!(state_dir().unwrap(), home.join("Library/Application Support/pinakin"));
+        assert_eq!(default_screenshot_dir().unwrap(), home.join("Pictures/Pinakin"));
+        assert_eq!(default_video_dir().unwrap(), home.join("Movies/Pinakin"));
     }
 }

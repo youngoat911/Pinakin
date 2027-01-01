@@ -4,7 +4,7 @@ use std::path::Path;
 
 use base64::Engine;
 use pinakin_core::Config;
-use pinakin_core::captures;
+use pinakin_core::captures::{self, CaptureKind};
 
 use crate::protocol::{
     CaptureList, DEFAULT_FRAME_EDGE, DEFAULT_LIST_LIMIT, DisplayList, ErrorReply, FrameData, FrameList,
@@ -46,8 +46,9 @@ pub(crate) async fn list_captures(args: ListArgs, state: &State) -> Result<Captu
     Ok(CaptureList { captures })
 }
 
-/// `path` with symlinks resolved, if it lies inside `dir`.
-fn inside(path: &Path, dir: &Path) -> Result<std::path::PathBuf, ErrorReply> {
+/// `path` with symlinks resolved, if it is then a recording of Pinakin's
+/// directly in `dir`: one that `list_captures` would list.
+fn recording(path: &Path, dir: &Path) -> Result<std::path::PathBuf, ErrorReply> {
     let not_allowed = || {
         ErrorReply::new(
             "path_not_allowed",
@@ -57,7 +58,9 @@ fn inside(path: &Path, dir: &Path) -> Result<std::path::PathBuf, ErrorReply> {
     let dir = dir.canonicalize().map_err(|_| not_allowed())?;
     let path =
         path.canonicalize().map_err(|e| ErrorReply::new("not_found", format!("{}: {e}", path.display())))?;
-    if path.starts_with(&dir) && path.is_file() { Ok(path) } else { Err(not_allowed()) }
+    let ours =
+        path.parent() == Some(dir.as_path()) && captures::kind_of(&path) == Some(CaptureKind::Recording);
+    if ours && path.is_file() { Ok(path) } else { Err(not_allowed()) }
 }
 
 pub(crate) fn validate_frame_args(args: &FramesArgs) -> Result<u32, ErrorReply> {
@@ -75,7 +78,7 @@ pub(crate) async fn extract_frames(args: FramesArgs, state: &State) -> Result<Fr
     let max_edge = validate_frame_args(&args)?;
     let config = Config::load(&state.opts.config_path)?;
     // Agents may only read Pinakin's recordings, not any file the user can.
-    let path = inside(&args.path, &config.output.video_dir)?;
+    let path = recording(&args.path, &config.output.video_dir)?;
 
     let timestamps = args.timestamps;
     let frames =

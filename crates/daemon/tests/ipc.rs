@@ -174,3 +174,22 @@ async fn capture_is_unsupported_here() {
     stop.send(()).unwrap();
     task.await.unwrap();
 }
+
+/// Without an approval prompt, an agent that needs approval is refused.
+#[cfg(not(target_os = "linux"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn agents_are_refused_without_an_approval_prompt() {
+    use pinakin_daemon::protocol::Client;
+
+    let tmp = tempfile::tempdir().unwrap();
+    let (socket, stop, task) = serve(ready(options(tmp.path())));
+
+    let request = Request::ListCaptures(ListArgs::default()).by(Client::agent("test-agent", "list_captures"));
+    match client::call(&socket, &request).await.unwrap() {
+        Response::Error(e) => assert_eq!(e.code, "approval_unavailable", "{}", e.message),
+        Response::Ok(reply) => panic!("the agent got in: {reply:?}"),
+    }
+
+    stop.send(()).unwrap();
+    task.await.unwrap();
+}

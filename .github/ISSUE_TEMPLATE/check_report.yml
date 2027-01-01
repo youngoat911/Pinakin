@@ -1,0 +1,93 @@
+name: Distro and compositor check report
+description: Report the results of a distro and compositor check.
+title: "[Check]: "
+labels: ["tests", "needs triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for checking Pinakin on your system. One report per distro and compositor pair helps us know where it works today.
+
+        Please remove anything personal from pasted output before you submit.
+  - type: input
+    id: distro
+    attributes:
+      label: Distro and version
+      description: For example Fedora 44, Arch, or Debian 13.
+      placeholder: "Fedora 44"
+    validations:
+      required: true
+  - type: dropdown
+    id: compositor
+    attributes:
+      label: Compositor
+      options:
+        - niri
+        - Hyprland
+        - COSMIC
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: compositor-version
+    attributes:
+      label: Compositor version
+      description: The version of the compositor you checked on.
+    validations:
+      required: true
+  - type: input
+    id: pinakin-version
+    attributes:
+      label: Pinakin version or commit
+      description: The release version, or the commit you built from.
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: install-method
+    attributes:
+      label: Install method
+      options:
+        - Package from the release
+        - Built from source
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: gpu
+    attributes:
+      label: GPU
+      description: The graphics card or integrated GPU in the machine you checked on.
+    validations:
+      required: true
+  - type: textarea
+    id: monitors
+    attributes:
+      label: Monitors
+      description: One line per monitor, with its resolution and scale.
+      placeholder: "eDP-1: 1920x1080, scale 1"
+    validations:
+      required: true
+  - type: textarea
+    id: encoder
+    attributes:
+      label: Encoder
+      description: "Make a recording first, then run `journalctl --user -u pinakin | grep encoder` and paste the lines it prints. If it prints nothing, stop the daemon, run `pinakin daemon --verbose`, record again and paste the encoder line."
+    validations:
+      required: true
+  - type: textarea
+    id: checklist
+    attributes:
+      label: Release checklist results
+      description: "Work through the rows in [docs/release-checklist.md](https://github.com/youngoat911/Pinakin/blob/main/docs/release-checklist.md) for your version. The 0.1.0 checklist ends at S16, so mark any rows your version does not have as not tested."
+      placeholder: |
+        S1: pass
+        S2: fail, what happened
+        S3: not tested
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes
+      description: Anything else worth knowing about this check.

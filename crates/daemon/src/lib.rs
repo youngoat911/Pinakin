@@ -40,3 +40,14 @@ pub const NO_RUNTIME_DIR: &str = "no cache folder for the daemon (the home folde
 pub fn socket_path(runtime_dir: &Path) -> PathBuf {
     transport::address(runtime_dir)
 }
+
+#[cfg(all(test, target_os = "macos"))]
+mod macos_tests {
+    use super::*;
+
+    #[test]
+    fn runtime_dir_is_in_caches() {
+        let home = dirs::home_dir().unwrap();
+        assert_eq!(runtime_dir().unwrap(), home.join("Library/Caches/pinakin/run"));
+    }
+}

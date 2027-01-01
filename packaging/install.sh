@@ -12,7 +12,7 @@
 set -euo pipefail
 
 REPO_URL="https://github.com/youngoat911/pinakin.git"
-APP_RUST="1.92"   # the app's rust-version; the CLI needs 1.89
+need_rust="1.92"   # the rust-version in Cargo.toml
 
 prefix="${HOME}/.local"
 with_app=1
@@ -247,9 +247,6 @@ if [ "$with_deps" = 1 ]; then
 fi
 
 # ---------- Rust ----------
-
-need_rust="1.89"
-[ "$with_app" = 1 ] && need_rust="$APP_RUST"
 
 version_ge() { [ "$(printf '%s\n%s\n' "$2" "$1" | sort -V | head -n1)" = "$2" ]; }
 
