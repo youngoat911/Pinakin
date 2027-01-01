@@ -90,7 +90,12 @@ pub fn describe_args(tool: &str, args: &Value) -> String {
             "max_edge" => format!("at most {} px", number(v)),
             "limit" => format!("last {}", number(v)),
             "kind" => format!("{}s only", v.as_str().unwrap_or_default()),
-            "on" => if v.as_bool() == Some(true) { "on" } else { "off" }.to_owned(),
+            "on" => match (v.as_bool(), args.get("for_secs")) {
+                (Some(true), Some(secs)) => format!("on for {} s", number(secs)),
+                (Some(true), None) => "on".into(),
+                _ => "off".into(),
+            },
+            "for_secs" => continue,
             other => format!("{other} {v}"),
         };
         parts.push(part);
@@ -192,6 +197,8 @@ mod tests {
         );
         assert_eq!(describe_args("set_private_mode", &json!({})), "toggle");
         assert_eq!(describe_args("set_private_mode", &json!({"on": true})), "on");
+        let timed = json!({"on": true, "for_secs": 600});
+        assert_eq!(describe_args("set_private_mode", &timed), "on for 600 s");
         assert_eq!(describe_args("list_displays", &json!({})), "—");
     }
 

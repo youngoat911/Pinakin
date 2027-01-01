@@ -126,7 +126,7 @@ pub async fn record_stop(app: AppHandle, id: Option<String>) -> Result<SavedReco
 
 #[tauri::command]
 pub async fn set_private(app: AppHandle, on: Option<bool>) -> Result<PrivateState> {
-    match daemon(&app, Request::SetPrivateMode(PrivateArgs { on })).await? {
+    match daemon(&app, Request::SetPrivateMode(PrivateArgs { on, for_secs: None })).await? {
         Reply::PrivateMode(p) => Ok(p),
         _ => Err(unexpected()),
     }

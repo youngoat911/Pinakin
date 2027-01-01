@@ -30,6 +30,17 @@ fn is_capture(request: &Request) -> bool {
     )
 }
 
+/// What the request needs that Pinakin doesn't have on this system yet (D113). The
+/// user isn't asked about it: a yes would be for nothing, and be remembered.
+#[cfg(not(any(target_os = "linux", windows)))]
+fn not_here_yet(request: &Request) -> Option<&'static str> {
+    match request {
+        Request::RecordStart(_) => Some("recording the screen"),
+        Request::ExtractFrames(_) => Some("extracting frames from a recording"),
+        _ => None,
+    }
+}
+
 /// What an agent asks for, in words for the approval prompt; `None` when the
 /// request needs no approval.
 fn approval_subject(client: &Client, request: &Request) -> Option<String> {
@@ -62,7 +73,7 @@ fn approval_subject(client: &Client, request: &Request) -> Option<String> {
 fn validate_for_approval(request: &Request) -> Result<(), ErrorReply> {
     match request {
         Request::Screenshot(args) => crate::server::validate_screenshot_args(args),
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", windows))]
         Request::RecordStart(args) => crate::recording::validate_args(args),
         Request::ListCaptures(args) => crate::library::validate_list_args(args).map(|_| ()),
         Request::ExtractFrames(args) => crate::library::validate_frame_args(args).map(|_| ()),
@@ -86,6 +97,10 @@ pub(crate) async fn check(client: &Client, request: &Request, state: &State) -> 
             "agent_not_allowed",
             "selections are drawn by the person at the screen; agents pass a display or region",
         ));
+    }
+    #[cfg(not(any(target_os = "linux", windows)))]
+    if let Some(what) = not_here_yet(request) {
+        return Err(pinakin_core::Error::Unsupported(what).into());
     }
 
     let config = Config::load(&state.opts.config_path)?;
@@ -131,7 +146,11 @@ mod tests {
         let record = Request::RecordStart(RecordArgs::default());
         assert_eq!(
             approval_subject(&agent("record_start"), &record).as_deref(),
-            Some("record a display chosen in the dialog")
+            Some(if cfg!(windows) {
+                "record the main display"
+            } else {
+                "record a display chosen in the dialog"
+            })
         );
         let list = Request::ListCaptures(ListArgs::default());
         assert_eq!(

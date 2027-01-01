@@ -13,6 +13,8 @@ use pinakin_daemon::protocol::{
 };
 use pinakin_daemon::server::{self, Options, Started};
 
+mod duration;
+
 /// Wayland screen recorder and screenshot tool.
 #[derive(Debug, Parser)]
 #[command(name = "pinakin", version)]
@@ -36,6 +38,10 @@ enum Command {
     Private {
         #[arg(value_enum)]
         state: Option<OnOff>,
+
+        /// With `on`: turn it off by itself after this time, such as 30s, 10m or 1h30m.
+        #[arg(long = "for", value_name = "TIME", value_parser = duration::parse)]
+        for_secs: Option<u64>,
     },
     /// Run the MCP server for AI agents on stdin and stdout.
     Mcp,
@@ -85,7 +91,8 @@ struct ShotArgs {
 #[derive(Debug, Args)]
 struct ToggleArgs {
     /// Record one monitor, by connector name (e.g. eDP-1). Without --display
-    /// or --region, pick the monitor in the portal dialog.
+    /// or --region, pick the monitor in the portal dialog; on Windows it is
+    /// the main one.
     #[arg(long, value_name = "NAME", conflicts_with = "region")]
     display: Option<String>,
 
@@ -147,7 +154,7 @@ async fn main() -> ExitCode {
     match cli.command {
         Command::Shot(args) => shot(args, cli.verbose).await,
         Command::Toggle(args) => toggle(args, cli.verbose).await,
-        Command::Private { state } => private(state, cli.verbose).await,
+        Command::Private { state, for_secs } => private(state, for_secs, cli.verbose).await,
         Command::Mcp => mcp(cli.verbose).await,
         Command::Completions { shell } => completions(shell),
         Command::Daemon => daemon().await,
@@ -254,17 +261,29 @@ async fn toggle(args: ToggleArgs, verbose: bool) -> ExitCode {
     }
 }
 
-async fn private(state: Option<OnOff>, verbose: bool) -> ExitCode {
+/// `off`, `on` or `on (9m41s left)`.
+fn on_for(on: bool, secs_left: Option<u64>) -> String {
+    match secs_left {
+        Some(secs) => format!("on ({} left)", duration::format(secs)),
+        None => if on { "on" } else { "off" }.to_owned(),
+    }
+}
+
+async fn private(state: Option<OnOff>, for_secs: Option<u64>, verbose: bool) -> ExitCode {
+    let on = state.map(|s| matches!(s, OnOff::On));
+    if for_secs.is_some() && on != Some(true) {
+        let mut cli = <Cli as clap::CommandFactory>::command();
+        cli.error(clap::error::ErrorKind::ArgumentConflict, "--for goes with `private on`").exit();
+    }
     let socket = match socket() {
         Ok(s) => s,
         Err(code) => return code,
     };
-    let on = state.map(|s| matches!(s, OnOff::On));
-    let request = Request::SetPrivateMode(PrivateArgs { on }).by(me());
+    let request = Request::SetPrivateMode(PrivateArgs { on, for_secs }).by(me());
     let response = client::call_or_start(&socket, &request, || spawn_daemon(verbose), START_TIMEOUT).await;
     match response {
         Ok(Response::Ok(Reply::PrivateMode(p))) => {
-            println!("private mode: {}", if p.on { "on" } else { "off" });
+            println!("private mode: {}", on_for(p.on, p.secs_left));
             if let Some(r) = p.stopped {
                 println!(
                     "recording saved: {} ({:.1} s, {} bytes)",
@@ -276,6 +295,12 @@ async fn private(state: Option<OnOff>, verbose: bool) -> ExitCode {
             ExitCode::SUCCESS
         }
         Ok(Response::Ok(other)) => fail("daemon_protocol", format!("unexpected reply {other:?}")),
+        // The parser has checked the time, so this is a daemon from before --for.
+        Ok(Response::Error(e)) if for_secs.is_some() && e.code == "invalid_request" => fail(
+            &e.code,
+            "private mode was not switched: the running daemon is an older version without --for. \
+             Restart it, or use `pinakin private on`",
+        ),
         Ok(Response::Error(e)) => fail(&e.code, e.message),
         Err(e) => fail(e.code(), e),
     }
@@ -363,7 +388,7 @@ async fn status() -> ExitCode {
         Ok(Response::Ok(Reply::Status(s))) => {
             println!("daemon: running (pid {}, version {})", s.pid, s.version);
             println!("uptime: {} s", s.uptime_secs);
-            println!("private mode: {}", if s.private_mode { "on" } else { "off" });
+            println!("private mode: {}", on_for(s.private_mode, s.private_secs_left));
             for a in &s.active {
                 let what = match a.kind {
                     ActivityKind::Screenshot => "screenshot",

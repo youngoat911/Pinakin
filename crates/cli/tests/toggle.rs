@@ -187,6 +187,31 @@ async fn toggle_rejects_bad_arguments_before_calling_the_daemon() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn private_mode_can_get_a_time() {
+    let bus = PrivateBus::start();
+    let env = Env::start(&bus).await;
+
+    let out = env.run(&["private", "on", "--for", "1h30m"]).await;
+    assert_eq!(stdout(&out), "private mode: on (1h30m left)\n", "{}", stderr(&out));
+    let status = stdout(&env.run(&["status"]).await);
+    assert!(status.contains("private mode: on (1h29m5") || status.contains("(1h30m left)"), "{status}");
+    assert_eq!(stdout(&env.run(&["private", "on"]).await), "private mode: on\n", "without the time");
+
+    assert_eq!(stdout(&env.run(&["private", "off"]).await), "private mode: off\n");
+    for args in [
+        ["private", "--for", "10m"].as_slice(),
+        &["private", "off", "--for", "10m"],
+        &["private", "on", "--for", "25h"],
+        &["private", "on", "--for", "soon"],
+    ] {
+        assert_eq!(env.run(args).await.status.code(), Some(2), "{args:?}");
+    }
+    let status = stdout(&env.run(&["status"]).await);
+    assert!(status.contains("private mode: off"), "{status}");
+    env.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn private_mode_switches_from_the_cli_and_stops_recording() {
     let bus = PrivateBus::start();
     let portal_dir = tempfile::tempdir().unwrap();

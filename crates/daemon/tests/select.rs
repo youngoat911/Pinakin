@@ -173,7 +173,7 @@ impl Env {
     }
 
     async fn private(&self, on: bool) {
-        self.app(Request::SetPrivateMode(PrivateArgs { on: Some(on) })).await.unwrap();
+        self.app(Request::SetPrivateMode(PrivateArgs { on: Some(on), for_secs: None })).await.unwrap();
     }
 
     fn frozen_files(&self) -> usize {

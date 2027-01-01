@@ -8,6 +8,7 @@ pub mod audit;
 pub mod client;
 mod consent;
 mod library;
+mod private;
 pub mod protocol;
 pub mod recording;
 pub mod select;

@@ -5,7 +5,7 @@ use std::fs::{self, File};
 use std::future::Future;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex as StdMutex};
 use std::time::{Duration, Instant};
 
@@ -17,6 +17,7 @@ use tokio::sync::Mutex;
 
 use crate::approval::Approvals;
 use crate::audit::{self, AuditLog};
+use crate::private::PrivateMode;
 use crate::protocol::{
     Activity, ActivityKind, Client, Envelope, ErrorReply, MAX_REQUEST_BYTES, PrivateArgs, PrivateState,
     Reply, Request, Response, ScreenshotArgs, Status, StopArgs, describe_target,
@@ -25,15 +26,15 @@ use crate::recording::{Recordings, VideoSource};
 use crate::transport::{self, Listener, ServerStream};
 use crate::{consent, library, select};
 
-/// Source of the monitor layout. Real daemons ask Wayland; tests use a fixed list.
+/// Source of the monitor layout. Real daemons ask the system; tests use a fixed list.
 pub trait DisplaySource: Send + Sync + 'static {
     fn displays(&self) -> pinakin_core::Result<Vec<Display>>;
 }
 
-/// Reads the layout from the Wayland compositor on every call.
-pub struct WaylandDisplays;
+/// Reads the layout on every call, from the Wayland compositor or from Windows.
+pub struct SystemDisplays;
 
-impl DisplaySource for WaylandDisplays {
+impl DisplaySource for SystemDisplays {
     fn displays(&self) -> pinakin_core::Result<Vec<Display>> {
         pinakin_core::displays::query()
     }
@@ -99,11 +100,11 @@ impl Options {
             portal_timeout: PORTAL_TIMEOUT,
             #[cfg(target_os = "linux")]
             picker_timeout: pinakin_core::screencast::PICKER_TIMEOUT,
-            // Recording is Linux-only for now (D113), so nothing opens a picker.
+            // Only the portal has a picker.
             #[cfg(not(target_os = "linux"))]
             picker_timeout: PORTAL_TIMEOUT,
-            displays: Arc::new(WaylandDisplays),
-            video_source: VideoSource::PipeWire,
+            displays: Arc::new(SystemDisplays),
+            video_source: VideoSource::Screen,
             #[cfg(target_os = "linux")]
             restore_tokens: pinakin_core::screencast::TokenStore::default_path(),
             #[cfg(not(target_os = "linux"))]
@@ -136,7 +137,7 @@ pub(crate) struct State {
     pub(crate) capture_lock: Mutex<()>,
     pub(crate) pending: AtomicUsize,
     pub(crate) recordings: Recordings,
-    private: AtomicBool,
+    private: PrivateMode,
     pub(crate) approvals: Approvals,
     audit: AuditLog,
     /// Screenshots being taken, for the indicator.
@@ -149,7 +150,7 @@ pub(crate) struct State {
 
 impl State {
     pub(crate) fn private_mode(&self) -> bool {
-        self.private.load(Ordering::SeqCst)
+        self.private.get(Instant::now()).is_on()
     }
 }
 
@@ -205,7 +206,7 @@ pub fn bind(opts: Options) -> Result<Started, StartError> {
             capture_lock: Mutex::new(()),
             pending: AtomicUsize::new(0),
             recordings: Recordings::default(),
-            private: AtomicBool::new(private),
+            private: PrivateMode::new(private),
             shots: StdMutex::new(Vec::new()),
             next_shot: AtomicU64::new(0),
             frozen: Arc::default(),
@@ -301,7 +302,7 @@ async fn dispatch(client: &Client, request: Request, state: &State) -> Result<Re
         Request::ListDisplays => library::displays(state).await.map(Reply::Displays),
         Request::ListCaptures(args) => library::list_captures(args, state).await.map(Reply::Captures),
         Request::ExtractFrames(args) => library::extract_frames(args, state).await.map(Reply::Frames),
-        Request::SetPrivateMode(args) => Ok(Reply::PrivateMode(set_private(args, state).await)),
+        Request::SetPrivateMode(args) => set_private(args, state).await.map(Reply::PrivateMode),
         Request::SelectFreeze => select::freeze(client, state).await.map(Reply::Frozen),
         Request::SelectSave(args) => select::save(args, client, state).await.map(Reply::Screenshot),
         Request::SelectDiscard(args) => Ok(Reply::Discarded { removed: select::discard(&args, state) }),
@@ -309,15 +310,20 @@ async fn dispatch(client: &Client, request: Request, state: &State) -> Result<Re
 }
 
 /// Switches private mode. Switching it on stops any recording first.
-async fn set_private(args: PrivateArgs, state: &State) -> PrivateState {
-    let on = match args.on {
-        Some(on) => {
-            state.private.store(on, Ordering::SeqCst);
-            on
+async fn set_private(args: PrivateArgs, state: &State) -> Result<PrivateState, ErrorReply> {
+    const MAX: u64 = crate::protocol::MAX_PRIVATE_SECS;
+    let invalid = |message| Err(ErrorReply::new("invalid_request", message));
+    match args.for_secs {
+        Some(_) if args.on != Some(true) => return invalid("for_secs needs `on` to be true".to_owned()),
+        Some(secs) if !(1..=MAX).contains(&secs) => {
+            return invalid(format!("for_secs must be between 1 and {MAX}"));
         }
-        None => !state.private.fetch_xor(true, Ordering::SeqCst),
-    };
-    tracing::info!(on, "private mode switched");
+        _ => {}
+    }
+    let now = Instant::now();
+    let mode = state.private.switch(args.on, args.for_secs.map(Duration::from_secs), now);
+    let (on, secs_left) = (mode.is_on(), mode.secs_left(now));
+    tracing::info!(on, secs_left, "private mode switched");
     if on && select::drop_frame(&state.frozen) {
         tracing::info!("private mode dropped the frozen frame of a selection");
     }
@@ -333,10 +339,12 @@ async fn set_private(args: PrivateArgs, state: &State) -> PrivateState {
     } else {
         None
     };
-    PrivateState { on, stopped }
+    Ok(PrivateState { on, secs_left, stopped })
 }
 
 fn status(state: &State) -> Status {
+    let now = Instant::now();
+    let private = state.private.get(now);
     let mut active: Vec<Activity> = state.shots.lock().unwrap().iter().map(|(_, a)| a.clone()).collect();
     active.extend(state.recordings.activity());
     Status {
@@ -345,7 +353,8 @@ fn status(state: &State) -> Status {
         uptime_secs: state.started.elapsed().as_secs(),
         captures_pending: state.pending.load(Ordering::SeqCst),
         recordings: state.recordings.status(),
-        private_mode: state.private_mode(),
+        private_mode: private.is_on(),
+        private_secs_left: private.secs_left(now),
         active,
     }
 }

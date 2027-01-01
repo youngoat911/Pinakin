@@ -64,10 +64,10 @@ impl FromStr for Rect {
     }
 }
 
-/// A monitor, as reported by the compositor.
+/// A monitor, as reported by the compositor or by Windows.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Display {
-    /// Connector name, e.g. `eDP-1`.
+    /// Connector name, e.g. `eDP-1`, or `DISPLAY1` on Windows.
     pub name: String,
     /// Position and size in logical coordinates.
     pub logical: Rect,

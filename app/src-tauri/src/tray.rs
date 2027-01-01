@@ -122,7 +122,7 @@ fn on_menu(app: &AppHandle, event: MenuEvent) {
                 Request::RecordStart(RecordArgs::default())
             }
         }
-        "private" => Request::SetPrivateMode(PrivateArgs { on: None }),
+        "private" => Request::SetPrivateMode(PrivateArgs::default()),
         "open" => return desktop::show_window(app),
         "quit" => return app.exit(0),
         _ => return,

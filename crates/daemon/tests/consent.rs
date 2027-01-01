@@ -125,7 +125,7 @@ impl Env {
     }
 
     async fn set_private(&self, on: Option<bool>) -> PrivateState {
-        match self.user(Request::SetPrivateMode(PrivateArgs { on })).await {
+        match self.user(Request::SetPrivateMode(PrivateArgs { on, for_secs: None })).await {
             Ok(Reply::PrivateMode(p)) => p,
             other => panic!("unexpected {other:?}"),
         }
@@ -243,7 +243,7 @@ async fn private_mode_default_comes_from_the_config() {
 async fn agents_cannot_switch_private_mode() {
     let env = Env::start("").await;
     for on in [Some(true), Some(false), None] {
-        let r = env.agent("claude-code", Request::SetPrivateMode(PrivateArgs { on })).await;
+        let r = env.agent("claude-code", Request::SetPrivateMode(PrivateArgs { on, for_secs: None })).await;
         assert_eq!(r.unwrap_err(), "agent_not_allowed");
     }
     assert!(!env.status().await.private_mode);

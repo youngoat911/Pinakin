@@ -117,7 +117,15 @@ pub struct Envelope {
 pub struct PrivateArgs {
     /// The new state; `None` toggles.
     pub on: Option<bool>,
+    /// Only with `on: true`: the seconds until it ends by itself, 1 to
+    /// [`MAX_PRIVATE_SECS`]. `None` leaves it on until the next switch.
+    // Not sent if unset: a daemon from before this field would refuse it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub for_secs: Option<u64>,
 }
+
+/// Largest `for_secs` for `set_private_mode`: a day.
+pub const MAX_PRIVATE_SECS: u64 = 24 * 60 * 60;
 
 /// Default and largest `limit` for `list_captures`.
 pub const DEFAULT_LIST_LIMIT: usize = 20;
@@ -200,7 +208,7 @@ pub const FROZEN_TTL_SECS: u64 = 300;
 
 /// Arguments for starting a recording. Unset fields use the config file.
 /// With neither `display` nor `region`, the user picks the monitor in the
-/// portal dialog.
+/// portal dialog. On Windows it is the main one.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct RecordArgs {
@@ -252,6 +260,9 @@ pub enum Reply {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PrivateState {
     pub on: bool,
+    /// Seconds until it ends by itself, if it does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub secs_left: Option<u64>,
     /// The recording that switching it on stopped, if one was running.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stopped: Option<SavedRecording>,
@@ -278,6 +289,8 @@ pub fn describe_target(display: Option<&str>, region: Option<&Rect>, recording: 
     match (display, region) {
         (Some(name), _) => format!("display {name}"),
         (None, Some(r)) => format!("region {},{} {}x{}", r.x, r.y, r.width, r.height),
+        // Windows has no dialog to choose one in (D130).
+        (None, None) if recording && cfg!(windows) => "the main display".to_owned(),
         (None, None) if recording => "a display chosen in the dialog".to_owned(),
         (None, None) => "all displays".to_owned(),
     }
@@ -320,6 +333,9 @@ pub struct Status {
     pub recordings: Vec<ActiveRecording>,
     #[serde(default)]
     pub private_mode: bool,
+    /// Seconds until private mode ends by itself, if it does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub private_secs_left: Option<u64>,
     /// Captures running now, and who asked for them.
     #[serde(default)]
     pub active: Vec<Activity>,
@@ -461,7 +477,12 @@ mod tests {
         // Without a client, a request counts as the user's.
         let env: Envelope = serde_json::from_str(r#"{"cmd":"set_private_mode","on":true}"#).unwrap();
         assert_eq!(env.client, Client::user("unknown"));
-        assert_eq!(env.request, Request::SetPrivateMode(PrivateArgs { on: Some(true) }));
+        assert_eq!(env.request, Request::SetPrivateMode(PrivateArgs { on: Some(true), for_secs: None }));
+        assert_eq!(
+            serde_json::to_value(&env.request).unwrap(),
+            json!({"cmd": "set_private_mode", "on": true}),
+            "a daemon from before `for_secs` still understands it"
+        );
         assert_eq!(env.request.cmd(), "set_private_mode");
 
         // Fields stay strict inside the envelope.
@@ -485,7 +506,8 @@ mod tests {
         assert_eq!(describe_target(Some("eDP-1"), None, false), "display eDP-1");
         assert_eq!(describe_target(None, Some(&r), true), "region 1,2 3x4");
         assert_eq!(describe_target(None, None, false), "all displays");
-        assert_eq!(describe_target(None, None, true), "a display chosen in the dialog");
+        let chosen = if cfg!(windows) { "the main display" } else { "a display chosen in the dialog" };
+        assert_eq!(describe_target(None, None, true), chosen);
     }
 
     #[test]
@@ -502,13 +524,15 @@ mod tests {
                 elapsed_secs: 1.5,
             }],
             private_mode: true,
+            private_secs_left: Some(581),
             active: vec![Activity {
                 kind: ActivityKind::Recording,
                 client: Client::agent("claude-code", "record_start"),
                 target: "display A".into(),
             }],
         }));
-        let private = Response::Ok(Reply::PrivateMode(PrivateState { on: true, stopped: None }));
+        let private =
+            Response::Ok(Reply::PrivateMode(PrivateState { on: true, secs_left: None, stopped: None }));
         let err = Response::Error(ErrorReply::new("portal_timeout", "slow"));
         for r in [ok, private, err] {
             let text = serde_json::to_string(&r).unwrap();

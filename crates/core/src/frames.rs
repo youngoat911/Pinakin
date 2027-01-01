@@ -1,11 +1,12 @@
-//! Frames from a recording at given times, with GStreamer (R5: no ffmpeg).
+//! Frames from a recording at given times: with GStreamer on Linux (R5: no
+//! ffmpeg), and with Media Foundation on Windows (D131).
 //!
-//! `filesrc ! decodebin ! videoconvert ! video/x-raw,format=RGB ! appsink`,
+//! On Linux, `filesrc ! decodebin ! videoconvert ! video/x-raw,format=RGB ! appsink`,
 //! paused; each timestamp is an accurate seek, and the frame is the appsink's
-//! preroll sample. GStreamer is used only on Linux for now (D113); elsewhere
-//! [`extract`] fails with [`Error::Unsupported`].
+//! preroll sample. On macOS [`extract`] fails with [`Error::Unsupported`]
+//! (D113).
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", windows))]
 use std::io::Cursor;
 use std::path::Path;
 
@@ -17,7 +18,7 @@ use gstreamer::prelude::*;
 use gstreamer_app as gst_app;
 #[cfg(target_os = "linux")]
 use gstreamer_video as gst_video;
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", windows))]
 use image::ImageFormat;
 use image::RgbImage;
 
@@ -35,6 +36,25 @@ pub struct Frame {
     pub width: u32,
     pub height: u32,
     pub png: Vec<u8>,
+}
+
+#[cfg(any(target_os = "linux", windows))]
+impl Frame {
+    fn new(timestamp_secs: f64, img: RgbImage, max_edge: u32) -> Result<Frame> {
+        let img = fit(img, max_edge);
+        let (width, height) = img.dimensions();
+        let mut png = Vec::new();
+        img.write_to(&mut Cursor::new(&mut png), ImageFormat::Png)
+            .map_err(|e| Error::Image(e.to_string()))?;
+        Ok(Frame { timestamp_secs, width, height, png })
+    }
+}
+
+/// The error for a time that isn't in the video.
+#[cfg(any(target_os = "linux", windows))]
+pub(crate) fn outside(secs: f64, length: Option<f64>) -> Error {
+    let range = length.map(|length| format!(" (0 to {length:.3} s)")).unwrap_or_default();
+    Error::InvalidTimestamp(format!("{secs} s is outside the video{range}"))
 }
 
 #[cfg(target_os = "linux")]
@@ -138,9 +158,7 @@ pub fn extract(path: &Path, timestamps: &[f64], max_edge: u32) -> Result<Vec<Fra
         let mut frames = Vec::with_capacity(timestamps.len());
         for &ts in timestamps {
             if !ts.is_finite() || ts < 0.0 || ts > duration_secs {
-                return Err(Error::InvalidTimestamp(format!(
-                    "{ts} s is outside the video (0 to {duration_secs:.3} s)"
-                )));
+                return Err(outside(ts, Some(duration_secs)));
             }
             // The very end has no frame of its own: use the last one.
             let target = (ts * 1e9) as u64;
@@ -153,12 +171,7 @@ pub fn extract(path: &Path, timestamps: &[f64], max_edge: u32) -> Result<Vec<Fra
                 .map_err(|e| Error::Media(format!("seeking to {ts} s failed: {e}")))?;
             settle(&pipeline)?;
             let sample = sink.pull_preroll().map_err(|_| Error::Media(format!("no frame at {ts} s")))?;
-            let img = fit(sample_to_image(&sample)?, max_edge);
-            let (width, height) = img.dimensions();
-            let mut png = Vec::new();
-            img.write_to(&mut Cursor::new(&mut png), ImageFormat::Png)
-                .map_err(|e| Error::Image(e.to_string()))?;
-            frames.push(Frame { timestamp_secs: ts, width, height, png });
+            frames.push(Frame::new(ts, sample_to_image(&sample)?, max_edge)?);
         }
         Ok(frames)
     })();
@@ -166,8 +179,16 @@ pub fn extract(path: &Path, timestamps: &[f64], max_edge: u32) -> Result<Vec<Fra
     result
 }
 
+/// Extracts the frames of the video at `path` shown at each of `timestamps`
+/// (seconds), scaled so the longer edge is at most `max_edge`. Blocking.
+#[cfg(windows)]
+pub fn extract(path: &Path, timestamps: &[f64], max_edge: u32) -> Result<Vec<Frame>> {
+    let video = crate::decode::Video::open(path)?;
+    timestamps.iter().map(|&ts| Frame::new(ts, video.at(ts)?, max_edge)).collect()
+}
+
 /// Fails with [`Error::Unsupported`]: there is no video decoder here yet.
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "linux", windows)))]
 pub fn extract(path: &Path, timestamps: &[f64], max_edge: u32) -> Result<Vec<Frame>> {
     let _ = (path, timestamps, max_edge);
     Err(Error::Unsupported("extracting frames from a recording"))
@@ -194,7 +215,7 @@ mod tests {
         assert_eq!(err.code(), "media_error");
     }
 
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(any(target_os = "linux", windows)))]
     #[test]
     fn extracting_is_unsupported_here() {
         let err = extract(Path::new("pinakin-x.mp4"), &[0.0], 100).unwrap_err();

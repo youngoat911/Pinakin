@@ -111,6 +111,7 @@ mod tests {
                 Vec::new()
             },
             private_mode,
+            private_secs_left: None,
             active: if recording {
                 vec![Activity {
                     kind: ActivityKind::Recording,
