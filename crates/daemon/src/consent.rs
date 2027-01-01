@@ -30,6 +30,17 @@ fn is_capture(request: &Request) -> bool {
     )
 }
 
+/// What the request needs that Pinakin only has on Linux so far (D113). The
+/// user isn't asked about it: a yes would be for nothing, and be remembered.
+#[cfg(not(target_os = "linux"))]
+fn not_here_yet(request: &Request) -> Option<&'static str> {
+    match request {
+        Request::RecordStart(_) => Some("recording the screen"),
+        Request::ExtractFrames(_) => Some("extracting frames from a recording"),
+        _ => None,
+    }
+}
+
 /// What an agent asks for, in words for the approval prompt; `None` when the
 /// request needs no approval.
 fn approval_subject(client: &Client, request: &Request) -> Option<String> {
@@ -86,6 +97,10 @@ pub(crate) async fn check(client: &Client, request: &Request, state: &State) -> 
             "agent_not_allowed",
             "selections are drawn by the person at the screen; agents pass a display or region",
         ));
+    }
+    #[cfg(not(target_os = "linux"))]
+    if let Some(what) = not_here_yet(request) {
+        return Err(pinakin_core::Error::Unsupported(what).into());
     }
 
     let config = Config::load(&state.opts.config_path)?;

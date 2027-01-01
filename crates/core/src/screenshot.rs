@@ -1,5 +1,6 @@
-//! Screenshots through the Screenshot portal, cropped and encoded as asked.
-//! The portal is Linux-only; the image work after it is not (D113).
+//! Screenshots, cropped and encoded as asked. The picture comes from the
+//! Screenshot portal on Linux and from GDI on Windows (D126); the image work
+//! after that is the same everywhere (D113).
 
 use std::fs::{self, File};
 use std::io::{self, BufWriter, Read, Write};
@@ -42,16 +43,30 @@ pub struct Capture {
     pub format: ImageFormat,
 }
 
-/// Asks the desktop for a screenshot and returns the file it wrote: on
-/// Linux, the Screenshot portal on the session bus.
-async fn grab(desktop: &Desktop, timeout: Duration) -> Result<PathBuf> {
+/// The file with the picture. The portal's file is kept when saving it fails
+/// (D7). On Windows the file is ours, and goes when this is dropped (D126).
+#[cfg(not(windows))]
+type Source = PathBuf;
+#[cfg(windows)]
+type Source = crate::gdi::TempPicture;
+
+/// Asks the desktop for a screenshot and returns the file it is in: on
+/// Linux from the Screenshot portal on the session bus, on Windows from GDI.
+async fn grab(desktop: &Desktop, timeout: Duration) -> Result<Source> {
     #[cfg(target_os = "linux")]
     {
         let uri = crate::portal::screenshot_uri(desktop.bus(), timeout).await?;
         tracing::debug!(%uri, "portal wrote screenshot");
         file_uri_to_path(&uri)
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(windows)]
+    {
+        let _ = (desktop, timeout);
+        tokio::task::spawn_blocking(crate::gdi::grab)
+            .await
+            .map_err(|e| Error::Image(format!("image task failed: {e}")))?
+    }
+    #[cfg(not(any(target_os = "linux", windows)))]
     {
         let _ = (desktop, timeout);
         Err(Error::Unsupported("taking screenshots"))
@@ -230,7 +245,7 @@ pub fn open_image(source: &Path) -> Result<DynamicImage> {
     Ok(img)
 }
 
-fn encode(img: &DynamicImage, format: ImageFormat, out: &mut BufWriter<File>) -> Result<()> {
+pub(crate) fn encode(img: &DynamicImage, format: ImageFormat, out: &mut BufWriter<File>) -> Result<()> {
     let result = match format {
         ImageFormat::Png => img.write_to(out, image::ImageFormat::Png),
         ImageFormat::Jpeg => {

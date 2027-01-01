@@ -2894,6 +2894,7 @@ dependencies = [
  "url",
  "wayland-client",
  "wayland-protocols",
+ "windows-sys 0.61.2",
  "zbus",
 ]
 
@@ -2913,6 +2914,8 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tracing",
+ "windows 0.62.2",
+ "windows-sys 0.61.2",
  "zbus",
 ]
 

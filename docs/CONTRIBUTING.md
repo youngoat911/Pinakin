@@ -45,7 +45,7 @@ RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps   # CI runs this too
 cargo fmt --all                 # format; settings in rustfmt.toml
 ```
 
-CI runs `cargo fmt --all --check`, the clippy line above and `cargo test --workspace` on every pull request, on Ubuntu 24.04. It also uploads test builds of the `pinakin` CLI for Windows and macOS. These builds are unsigned test builds, not releases. Download them from the workflow run's artifacts if you want to try Pinakin on those systems. On macOS, run `chmod +x pinakin` after you download the build. Screen capture is not supported on Windows or macOS yet; those commands return `unsupported_platform`.
+CI runs `cargo fmt --all --check`, the clippy line above and `cargo test --workspace` on every pull request, on Ubuntu 24.04. It also uploads test builds of the `pinakin` CLI for Windows and macOS. These builds are unsigned test builds, not releases. Download them from the workflow run's artifacts if you want to try Pinakin on those systems. On macOS, run `chmod +x pinakin` after you download the build. On Windows, `pinakin shot` works. Recording there, and any capture on macOS, returns `unsupported_platform`.
 
 A new crate needs a licence that `deny.toml` allows. CI checks that and known security advisories with [cargo-deny](https://embarkstudios.github.io/cargo-deny/); to run it yourself, `cargo install --locked cargo-deny` and `cargo deny check`. The policy is in [decisions.md](decisions.md), D135.
 
@@ -85,7 +85,7 @@ npm run serve    # at http://127.0.0.1:8000
 ## How the code is organized
 
 ```
-crates/core     capture, portals, encoding, paths (Linux-only parts are cfg-gated; stubs in src/unsupported/)
+crates/core     capture, portals, encoding, paths (Linux-only parts are cfg-gated; Windows parts in src/windows/, stubs in src/unsupported/)
 crates/daemon   state, IPC server (transport.rs: socket or Windows named pipe), consent, audit log
 crates/library  finds the photos and videos of the Library
 crates/mcp      MCP server and its tools

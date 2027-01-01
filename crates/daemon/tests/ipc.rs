@@ -1,6 +1,8 @@
 //! The daemon over its real channel, on every system: a Unix socket, or a
 //! named pipe on Windows (D113). Nothing here needs a portal, so CI runs it
-//! on Windows and macOS too, where capture answers `unsupported_platform`.
+//! on Windows and macOS too. Windows takes real screenshots here (D126) and
+//! shows one real approval prompt (D127); what a system can't capture answers
+//! `unsupported_platform`.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -9,6 +11,8 @@ use std::time::Duration;
 use pinakin_core::{Display, Rect};
 use pinakin_daemon::client::{self, ClientError};
 use pinakin_daemon::protocol::{ListArgs, PrivateArgs, Reply, Request, Response};
+#[cfg(not(target_os = "linux"))]
+use pinakin_daemon::protocol::{RecordArgs, ScreenshotArgs};
 use pinakin_daemon::recording::VideoSource;
 use pinakin_daemon::server::{self, Daemon, Options, Started};
 use tokio::sync::oneshot;
@@ -148,21 +152,136 @@ async fn the_daemon_answers_over_its_channel() {
     task.await.unwrap();
 }
 
+/// Someone else's pipe: nothing is sent, and no daemon is started (D146).
+#[cfg(windows)]
+#[tokio::test]
+async fn a_pipe_of_another_user_is_refused() {
+    use tokio::net::windows::named_pipe::ServerOptions;
+
+    // The Service Control Manager serves this one as LocalSystem, on every
+    // Windows. Opening and closing it is harmless.
+    let system = PathBuf::from(r"\\.\pipe\ntsvcs");
+    // This one can't be opened for writing, like another user's pipe with
+    // default permissions.
+    let tmp = tempfile::tempdir().unwrap();
+    let closed = pinakin_daemon::socket_path(tmp.path());
+    let _server = ServerOptions::new().access_inbound(false).create(&closed).unwrap();
+
+    for pipe in [system, closed] {
+        let spawn = || panic!("started a daemon for {}", pipe.display());
+        let e = client::call_or_start(&pipe, &Request::Status, spawn, TIMEOUT).await.unwrap_err();
+        assert!(matches!(e, ClientError::Untrusted(_)), "{}: {e:?}", pipe.display());
+        assert_eq!(e.code(), "daemon_untrusted");
+    }
+}
+
+/// Takes real pictures of the machine that runs this. They go into the
+/// test's own folder and are deleted with it.
+#[cfg(windows)]
+#[tokio::test(flavor = "multi_thread")]
+async fn windows_takes_screenshots_unless_private_mode_is_on() {
+    use pinakin_daemon::protocol::SelectDiscardArgs;
+
+    let tmp = tempfile::tempdir().unwrap();
+    let shots = tmp.path().join("shots");
+    let (socket, stop, task) = serve(ready(options(tmp.path())));
+    let shot = Request::Screenshot(ScreenshotArgs::default());
+
+    ok(&socket, Request::SetPrivateMode(PrivateArgs { on: Some(true) })).await;
+    match client::call(&socket, &shot).await.unwrap() {
+        Response::Error(e) => assert_eq!(e.code, "private_mode", "{}", e.message),
+        Response::Ok(reply) => panic!("worked in private mode: {reply:?}"),
+    }
+    assert!(!shots.exists(), "private mode let a screenshot through");
+    ok(&socket, Request::SetPrivateMode(PrivateArgs { on: Some(false) })).await;
+
+    let saved = match client::call(&socket, &shot).await.unwrap() {
+        Response::Ok(Reply::Screenshot(saved)) => saved,
+        // The core tests are strict about this on a machine with a desktop.
+        Response::Error(e) if e.code == "no_display" => return eprintln!("skipped: {}", e.message),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(saved.path.parent(), Some(shots.as_path()));
+    assert_eq!(image::image_dimensions(&saved.path).unwrap(), (saved.width, saved.height));
+    assert_eq!(std::fs::read_dir(&shots).unwrap().count(), 1);
+
+    // The frozen frame of a selection is the same picture. It stays in the
+    // daemon's own folder and goes with the selection.
+    let Reply::Frozen(frozen) = ok(&socket, Request::SelectFreeze).await else { panic!("not a frame") };
+    assert!(frozen.path.starts_with(tmp.path().join("run")), "{}", frozen.path.display());
+    assert_eq!((frozen.width, frozen.height), (saved.width, saved.height));
+    ok(&socket, Request::SelectDiscard(SelectDiscardArgs { id: frozen.id })).await;
+    assert!(!frozen.path.exists(), "the frame outlived the selection");
+
+    stop.send(()).unwrap();
+    task.await.unwrap();
+}
+
+/// Shows a real prompt for a moment. Nobody answers it, so the agent gets
+/// nothing, and the prompt is taken back (D127).
+#[cfg(windows)]
+#[tokio::test(flavor = "multi_thread")]
+async fn windows_asks_before_an_agent_captures() {
+    use pinakin_daemon::protocol::Client;
+    use windows::UI::Notifications::ToastNotificationManager;
+    use windows::core::h;
+
+    let key = r"HKCU\Software\Classes\AppUserModelId\io.github.youngoat911.pinakin";
+    let reg = |args: &[&str]| std::process::Command::new("reg").args(args).output().unwrap().status.success();
+    let named = reg(&["query", key]);
+
+    let tmp = tempfile::tempdir().unwrap();
+    let mut opts = options(tmp.path());
+    opts.approval_timeout = Duration::from_secs(1);
+    let (socket, stop, task) = serve(ready(opts));
+    let shot = Request::Screenshot(ScreenshotArgs { display: Some("DP-1".into()), ..Default::default() });
+    let reply = client::call(&socket, &shot.by(Client::agent("claude-code", "screenshot"))).await.unwrap();
+    let shown = || {
+        ToastNotificationManager::History()
+            .and_then(|all| all.GetHistoryWithId(h!("io.github.youngoat911.pinakin"))?.Size())
+    };
+    // Windows may take a moment to clear it away.
+    let deadline = std::time::Instant::now() + TIMEOUT;
+    while shown().is_ok_and(|n| n > 0) && std::time::Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let left = shown();
+    stop.send(()).unwrap();
+    task.await.unwrap();
+    // The daemon wrote it, and this PC may have no other use for it.
+    assert!(named || reg(&["delete", key, "/f"]), "{key} is still there");
+
+    let Response::Error(e) = reply else { panic!("an agent got in unasked: {reply:?}") };
+    assert!(!tmp.path().join("shots").exists(), "an agent took a screenshot");
+    match e.code.as_str() {
+        "approval_timeout" => assert_eq!(left.unwrap(), 0, "the prompt is in the notification centre"),
+        "approval_unavailable" => eprintln!("skipped, there can be no prompt here: {}", e.message),
+        code => panic!("{code}: {}", e.message),
+    }
+}
+
 /// Without a capture backend, capture fails cleanly and the daemon stays up.
 #[cfg(not(target_os = "linux"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn capture_is_unsupported_here() {
-    use pinakin_daemon::protocol::{RecordArgs, ScreenshotArgs};
+    use pinakin_daemon::protocol::{Client, FramesArgs};
 
     let tmp = tempfile::tempdir().unwrap();
     let (socket, stop, task) = serve(ready(options(tmp.path())));
 
     let requests = [
+        #[cfg(not(windows))]
         Request::Screenshot(ScreenshotArgs::default()),
-        Request::RecordStart(RecordArgs::default()),
+        #[cfg(not(windows))]
         Request::SelectFreeze,
+        Request::RecordStart(RecordArgs::default()),
     ];
-    for request in requests {
+    // An agent gets the same answer. On Windows the user would be asked first,
+    // for something that can't be done.
+    let frames = FramesArgs { path: "a.mp4".into(), ..Default::default() };
+    let agents = [Request::RecordStart(RecordArgs::default()), Request::ExtractFrames(frames)]
+        .map(|request| request.by(Client::agent("claude-code", "x")));
+    for request in requests.into_iter().map(|request| request.by(Client::user("cli"))).chain(agents) {
         match client::call(&socket, &request).await.unwrap() {
             Response::Error(e) => assert_eq!(e.code, "unsupported_platform", "{request:?}: {}", e.message),
             Response::Ok(reply) => panic!("{request:?} worked: {reply:?}"),
@@ -176,7 +295,7 @@ async fn capture_is_unsupported_here() {
 }
 
 /// Without an approval prompt, an agent that needs approval is refused.
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "linux", windows)))]
 #[tokio::test(flavor = "multi_thread")]
 async fn agents_are_refused_without_an_approval_prompt() {
     use pinakin_daemon::protocol::Client;

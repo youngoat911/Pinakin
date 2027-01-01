@@ -25,7 +25,7 @@ workspace = true
 
 # Capture on Linux: the desktop portal over D-Bus, the monitor layout from
 # Wayland, and recording with GStreamer and PipeWire. Other systems build
-# without them, and capture there answers `unsupported_platform` (D113).
+# without them (D113).
 [target.'cfg(target_os = "linux")'.dependencies]
 zbus.workspace = true
 wayland-client.workspace = true
@@ -38,5 +38,13 @@ gstreamer-allocators.workspace = true
 # The ScreenCast restore tokens.
 serde_json.workspace = true
 
+# The monitor layout (D125) and screenshots (D126) on Windows.
+[target.'cfg(windows)'.dependencies]
+windows-sys.workspace = true
+
 [dev-dependencies]
 tempfile.workspace = true
+
+# For a desktop that isn't on screen.
+[target.'cfg(windows)'.dev-dependencies]
+windows-sys = { workspace = true, features = ["Win32_Security", "Win32_System_StationsAndDesktops"] }
