@@ -200,7 +200,7 @@ pub const FROZEN_TTL_SECS: u64 = 300;
 
 /// Arguments for starting a recording. Unset fields use the config file.
 /// With neither `display` nor `region`, the user picks the monitor in the
-/// portal dialog.
+/// portal dialog. On Windows it is the main one.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct RecordArgs {
@@ -278,6 +278,8 @@ pub fn describe_target(display: Option<&str>, region: Option<&Rect>, recording: 
     match (display, region) {
         (Some(name), _) => format!("display {name}"),
         (None, Some(r)) => format!("region {},{} {}x{}", r.x, r.y, r.width, r.height),
+        // Windows has no dialog to choose one in (D130).
+        (None, None) if recording && cfg!(windows) => "the main display".to_owned(),
         (None, None) if recording => "a display chosen in the dialog".to_owned(),
         (None, None) => "all displays".to_owned(),
     }
@@ -485,7 +487,8 @@ mod tests {
         assert_eq!(describe_target(Some("eDP-1"), None, false), "display eDP-1");
         assert_eq!(describe_target(None, Some(&r), true), "region 1,2 3x4");
         assert_eq!(describe_target(None, None, false), "all displays");
-        assert_eq!(describe_target(None, None, true), "a display chosen in the dialog");
+        let chosen = if cfg!(windows) { "the main display" } else { "a display chosen in the dialog" };
+        assert_eq!(describe_target(None, None, true), chosen);
     }
 
     #[test]

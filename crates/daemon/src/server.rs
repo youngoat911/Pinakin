@@ -25,15 +25,15 @@ use crate::recording::{Recordings, VideoSource};
 use crate::transport::{self, Listener, ServerStream};
 use crate::{consent, library, select};
 
-/// Source of the monitor layout. Real daemons ask Wayland; tests use a fixed list.
+/// Source of the monitor layout. Real daemons ask the system; tests use a fixed list.
 pub trait DisplaySource: Send + Sync + 'static {
     fn displays(&self) -> pinakin_core::Result<Vec<Display>>;
 }
 
-/// Reads the layout from the Wayland compositor on every call.
-pub struct WaylandDisplays;
+/// Reads the layout on every call, from the Wayland compositor or from Windows.
+pub struct SystemDisplays;
 
-impl DisplaySource for WaylandDisplays {
+impl DisplaySource for SystemDisplays {
     fn displays(&self) -> pinakin_core::Result<Vec<Display>> {
         pinakin_core::displays::query()
     }
@@ -99,11 +99,11 @@ impl Options {
             portal_timeout: PORTAL_TIMEOUT,
             #[cfg(target_os = "linux")]
             picker_timeout: pinakin_core::screencast::PICKER_TIMEOUT,
-            // Recording is Linux-only for now (D113), so nothing opens a picker.
+            // Only the portal has a picker.
             #[cfg(not(target_os = "linux"))]
             picker_timeout: PORTAL_TIMEOUT,
-            displays: Arc::new(WaylandDisplays),
-            video_source: VideoSource::PipeWire,
+            displays: Arc::new(SystemDisplays),
+            video_source: VideoSource::Screen,
             #[cfg(target_os = "linux")]
             restore_tokens: pinakin_core::screencast::TokenStore::default_path(),
             #[cfg(not(target_os = "linux"))]

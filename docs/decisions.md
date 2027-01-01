@@ -29,7 +29,7 @@ After saving, Pinakin deletes the image the portal wrote for that request, and o
 ### D9. Errors carry a stable code
 Every error has a machine-readable code, and the CLI prints `pinakin: error [code]: message`. The codes so far are:
 
-`no_session_bus`, `portal_unavailable`, `portal_cancelled`, `portal_denied`, `portal_timeout`, `portal_protocol`, `unsupported_uri`, `no_display`, `invalid_region`, `invalid_request`, `config_invalid`, `image_error`, `no_output_dir`, `io`, `daemon_unavailable`, `daemon_protocol`, `daemon_start`, `internal`. Later milestones added more, among them `private_mode`, `scope_denied`, `agent_not_allowed`, `encoder_unavailable` and `selection_gone` (D98).
+`no_session_bus`, `portal_unavailable`, `portal_cancelled`, `portal_denied`, `portal_timeout`, `portal_protocol`, `unsupported_uri`, `no_display`, `invalid_region`, `invalid_request`, `config_invalid`, `image_error`, `no_output_dir`, `io`, `daemon_unavailable`, `daemon_protocol`, `daemon_start`, `internal`. Later milestones added more, among them `private_mode`, `scope_denied`, `agent_not_allowed`, `encoder_unavailable`, `selection_gone` (D98) and `daemon_untrusted` (D146).
 
 ### D10. Logging goes to stderr, with `--verbose` raising the level to debug
 A process run by systemd has its stderr routed to the journal. `RUST_LOG` overrides the level. Also see open issue O2.
@@ -683,7 +683,7 @@ The user wants Pinakin on Windows and macOS too, Windows first. Nobody here has 
 
 **Linux is unchanged.** The portal, Wayland, PipeWire and GStreamer code is the same, and Linux-only. Its crates (`zbus`, `wayland-client`, `wayland-protocols`, `futures-util`, the `gstreamer` crates, and core's `serde_json`) moved to `[target.'cfg(target_os = "linux")'.dependencies]` sections. So Windows and macOS build without D-Bus, Wayland or GStreamer. Other Unix systems, such as FreeBSD, count as "elsewhere" too.
 
-**Capture elsewhere fails cleanly.** Screenshots, selections, recordings, listing displays and extracting frames fail with the new error code `unsupported_platform` ("taking screenshots is not supported on windows yet…"). Everything else works there: the config, the capture list, private mode, status, the audit log, the MCP server and the CLI.
+**Capture elsewhere fails cleanly.** Screenshots, selections, recordings, listing displays and extracting frames fail with the new error code `unsupported_platform` ("taking screenshots is not supported on windows yet…"). Everything else works there: the config, the capture list, private mode, status, the audit log, the MCP server and the CLI. *Windows lists its displays since D125, takes screenshots since D126 and records since D130.*
 
 **The seam.** `pinakin_core::Desktop` is the session a capture goes through: on Linux, the session bus. `take_screenshot`, `freeze` and the approval prompt take a `Desktop` instead of a `zbus::Connection`. Elsewhere `Desktop::connect` fails with `unsupported_platform`. A Windows backend makes it succeed and fills in the capture. Modules that exist only on Linux (`portal`, `screencast`, `recorder`) are left out elsewhere, and `displays` has a stub in `crates/core/src/unsupported/`. There is no backend trait yet: with only one real backend, it would be drawn from Linux alone. The first Windows backend should shape it.
 
@@ -701,7 +701,7 @@ The user wants Pinakin on Windows and macOS too, Windows first. Nobody here has 
 - `dirs` 6.0.0 was checked for each of these.
 - `pinakin_core::private` creates these folders with mode 0700 and files with 0600 on Unix. Windows gets no extra permissions: these folders are in the user's profile, which other users can't open.
 
-**Approval fails closed.** The prompt is a Linux notification. Elsewhere asking fails with `approval_unavailable`, so an agent never gets in unasked.
+**Approval fails closed.** The prompt is a Linux notification. Elsewhere asking fails with `approval_unavailable`, so an agent never gets in unasked. *Windows has a prompt since D127.*
 
 **Starting and stopping the daemon.** systemd is tried only on Linux. On Windows the detached daemon gets its own process group (`CREATE_NEW_PROCESS_GROUP`), so Ctrl+C in the caller's console doesn't reach it, and no console window (`CREATE_NO_WINDOW`). The values come from windows-sys 0.61.2. It stops on Ctrl+C, Ctrl+Break, the console closing or Windows shutting down.
 
@@ -710,15 +710,15 @@ The user wants Pinakin on Windows and macOS too, Windows first. Nobody here has 
 - A new test, `crates/daemon/tests/ipc.rs`, runs the daemon over its real socket or pipe on every system:
   - status, eight clients at once, displays and the capture list;
   - a second daemon refused, private mode, shutdown and a restart;
-  - elsewhere, `unsupported_platform` for screenshots, recordings and selections.
+  - elsewhere, `unsupported_platform` for screenshots, recordings and selections. *On Windows for none of these since D130.*
 - CI gains a job that runs clippy and the tests on `windows-2025` and `macos-26`. These labels come from GitHub's runner list, checked 2026-12-25. The release workflow calls CI, so releases wait for this job too.
 - These jobs prove the build and the portable tests. They don't prove that anything works on a real Windows or Mac desktop.
 
 **Not done here:**
-- Capture, recording and the approval prompt on Windows and macOS.
+- Capture, recording and the approval prompt on Windows and macOS. *On Windows, screenshots are done in D126, the prompt in D127 and recording in D130.*
 - Packaging for Windows and macOS.
 - The desktop app, which stays Linux-only while its UI is reworked.
-- O25: checking who serves the pipe.
+- O25: checking who serves the pipe. *Done in D146.*
 
 ## Showcase video (asked for on 2026-12-25)
 
@@ -863,6 +863,192 @@ The user asked for a website where people can download Pinakin and share it, wit
 
 **Problems** (a folder that can't be read, or isn't there) are collected with their paths, and the scan goes on.
 
+## The daemon's pipe on Windows (2026-12-27)
+
+### D146. A Windows client checks who serves the pipe (closes O25)
+Pipe names are global on Windows, so another user on the PC can create the daemon's pipe before the daemon does. Right after a client opens the pipe, and before it sends anything, it now checks that the process serving it runs as the same user. The check is in the Windows `connect` in `crates/daemon/src/transport.rs`, the only place that opens the pipe, so every client goes through it.
+
+**How it works.** `GetNamedPipeServerProcessId` names the process that created the pipe. The client opens that process (`PROCESS_QUERY_LIMITED_INFORMATION`) and its token (`TOKEN_QUERY`), and reads the user from it (`GetTokenInformation` with `TokenUser`). It does the same for itself, and compares the two with `EqualSid`. The calls come from `windows-sys` 0.61.2, which tokio already brings in.
+
+**When it fails.** If the users differ, or any step fails, the client sends nothing and returns the new error code `daemon_untrusted`. The message names the process. This doesn't count as "not running", so no client starts a daemon because of it. Without administrator rights, Windows doesn't let you open another user's process, so the step that fails is usually `OpenProcess`. A pipe that can't be opened at all ("access denied") gets the same code. That happens with another user's pipe that has default permissions, and with a daemon started as administrator when the client wasn't.
+
+The CLI and the MCP server show the code as it is. The app is Linux-only for now: its requests pass the code on, but its status shows every daemon it can't talk to as stopped. A Windows app should tell these two apart.
+
+**A reused pid doesn't fool it.** The pid is that of the pipe's creator, even when the creator has handed its end to another process and exited. On Windows 11 the pipe holds on to the creator until that end is closed: the exited process can still be opened and its user read, so its pid isn't free for another process (tried by hand; Microsoft doesn't document it). If that end closes between two steps, nobody is left to read a request.
+
+**What it doesn't cover.** Any program running as you passes, as on Linux ([privacy.md](privacy.md)). The other process also sees that you connected, but it can't act as you: tokio opens the pipe with `SECURITY_IDENTIFICATION`.
+
+**No security descriptor for the daemon's own pipe.** #94 suggested limiting that pipe to the current user. It wouldn't help with O25, where someone else creates the pipe. On our own pipe, the default permissions already give other users read access only (read back on Windows 11), so they can't send a request or add an instance of their own. All it would stop is an idle connection, for a hand-built descriptor and three more `unsafe` calls.
+
+**Checked** on Windows 11 (build 26300), without administrator rights. In the tests, `\\.\pipe\ntsvcs` is refused; the Service Control Manager serves it as LocalSystem. By hand, a process that nobody may open served the daemon's pipe name: `status`, `shot`, `toggle`, `private on` and an MCP tool call all gave `daemon_untrusted`, sent it 0 bytes and started no daemon. Not checked: a real second account, and a daemon started as administrator.
+
+## Monitors on Windows (2026-12-28)
+
+### D125. How Windows monitors are named and measured
+On Windows, `displays::query` is in `crates/core/src/windows/displays.rs`. `EnumDisplayMonitors` lists the monitors, `GetMonitorInfoW` gives each one's name and place, and `GetDpiForMonitor` its dpi. macOS keeps the stub (D113).
+
+**The crate** is `windows-sys` 0.61.2. tokio already brings it in, so there is nothing new to download. #93 suggested `windows`, but these are a few plain C calls that don't need its wrappers.
+
+**Names.** `DISPLAY1`, from Windows' `\\.\DISPLAY1`. No two monitors share a name, but Microsoft doesn't promise that a monitor keeps its number, for example after it was unplugged or the driver restarted. So a name is good for the next request, not for a config file. The model name wouldn't be better: two monitors of the same model have the same one.
+
+**Logical coordinates.** Windows lays out the desktop in physical pixels, and each monitor has its own scale: its dpi divided by 96. Position and size are the physical ones divided by that scale, each rounded. So 2560×1600 at 125 percent is 2048×1280 with scale 1.25.
+- With one scale everywhere, two monitors side by side still touch. If their tops are level, a crop of one is exact when both have the same size, and at most one pixel off otherwise. A unit test goes through every pair of five common sizes at 100 to 225 percent. If the tops are not level, a crop can be one pixel off for equal sizes too, and two pixels at 225 percent for different ones (calculated). With three in a row, neighbours can overlap or leave a gap of one logical pixel, and a crop can be up to 3 pixels off (calculated for the same sizes).
+- Rounding the edges instead would keep three monitors together. But the second of two 2560×1440 monitors at 150 percent would then be cropped to 2559 pixels, and two equal monitors are more common.
+- With different scales, a second monitor sits at its physical position divided by its *own* scale, not by the primary's. So on paper the two can leave a gap or overlap. A 1920×1080 monitor at 100 percent to the right of a 2560×1600 one at 125 percent is listed at 2560,0, although the first one ends at 2048. A 2560×1440 one at 150 percent to the right of a 1920×1080 one at 100 percent is listed at 1280,0, inside the first one. Position times own scale gives the real place back. Screenshots of a display or a region are refused there anyway (O3).
+
+**The thread's DPI setting.** `pinakin.exe` doesn't tell Windows that it handles scaling, so Windows gives it scaled numbers: 2048×1280 and 96 dpi for the monitor above, which would be listed with scale 1.0. During the calls the thread is therefore set to `DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2` (Windows 10 version 1703 or later), and then set back, because tokio uses it again. A manifest would do the same for the whole program, but not for the tests or anything else that uses this crate.
+
+Microsoft's page on `GetDpiForMonitor` says that a per-monitor aware program gets the real value, but also that a per-monitor aware thread should ask `GetDpiForWindow` instead. There is no window here. With the thread set as above it gave the right 120 dpi.
+
+**Order.** The primary monitor is first. It is always at 0,0. The others follow by x, then y.
+
+**When something fails.** If a monitor is gone before Windows is asked about it, the whole list fails with `no_display`. Leaving it out would make the desktop look smaller than it is, and a crop could show another monitor. If only the dpi is unknown, the size stays in pixels and the scale is 0, so scoped screenshots are refused, as on Linux. No monitors at all is `no_display` too.
+
+**Checked** on Windows 11 26H2 (build 26300) with one 2560×1600 monitor at 125 percent: `list_displays` through `pinakin mcp` gave `DISPLAY1` at 0,0 with 2048×1280 and scale 1.25. Not checked: two monitors, different scales, plugging one in or out, and Remote Desktop.
+
+## Screenshots on Windows (2026-12-28)
+
+### D126. Windows screenshots use GDI
+On Windows, `grab` reads the screen with GDI: one `BitBlt` into a bitmap in memory (`crates/core/src/windows/gdi.rs`). Cropping, formats and file names are the shared code. There were three ways to do it, tried on one PC (Windows 11 26H2, build 26300, one 2560×1600 monitor at 125 percent):
+
+| | GDI | Desktop duplication | Windows.Graphics.Capture |
+| --- | --- | --- | --- |
+| Needs at least | Windows 2000 | Windows 8, a Direct3D device | Windows 10 version 1903, a Direct3D device |
+| Several monitors | one call for all | one by one | one by one |
+| Border around the screen | no | no | yes; from Windows 11 it can be left out, with the user's consent |
+| Window with `WDA_MONITOR` | black | black | black |
+| Window with `WDA_EXCLUDEFROMCAPTURE` | missing | missing | missing |
+| One picture, median of 20 | 37 ms | 53 ms; 18 ms if the device is kept | 78 ms; 52 ms if the device is kept |
+
+The first three rows are from Microsoft's docs, which mention a border only for the third way. The others were measured. A window that switched from `WDA_MONITOR` to `WDA_EXCLUDEFROMCAPTURE` while it was up stayed black in all three.
+
+**Why GDI.** One call covers every monitor, so nothing has to be put together from parts. It draws no border, asks for nothing and needs no GPU. Duplication is faster with a device kept ready, but 19 ms don't matter for one picture. In all 20 runs Windows also marked its first frame as not updated (`LastPresentTime` 0), so it has to wait for the screen to change. And by default only four programs can use it at once. For recording it turned out differently (D130).
+
+**HDR.** GDI gives 8 bits per colour. The other two can give more, but PNG and JPEG files here have 8 bits too. How an HDR screen looks in the picture is not checked.
+
+**Physical pixels.** `pinakin.exe` doesn't tell Windows that it handles scaling, so it would get a picture of 2048×1280 here. The thread is set to `DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2` (Windows 10 version 1703 or later) while it captures, and set back after. The picture is the rectangle around all monitors. Parts of it that no monitor covers are black.
+
+**Layered windows.** Microsoft's page on `BitBlt` says that they need `CAPTUREBLT`, so it is set. On this PC they were in the picture without it too. A menu and a half see-through window were checked as well: both were in the picture, the menu with exactly its colour and the window mixed with what is behind it.
+
+**When the screen can't be read,** `BitBlt` fails with "Access is denied", and the error is `no_display`. That is so on the page for the PIN, which has a desktop of its own, and a test does the same with a thread on a desktop that isn't shown. The lock screen before that page has none: a screenshot works there, and shows the lock screen and nothing from behind it. *The last part was found out for D127.*
+
+**The picture before it is saved** is a PNG in the temp folder, opened with `FILE_FLAG_DELETE_ON_CLOSE`. Windows deletes it when it is closed: after the shot, when saving fails, and when the daemon is killed (tried by killing it during a shot). The portal's file is kept when saving fails (D7), but nobody would look for this one.
+
+**Agents** now get `approval_unavailable` for every tool that captures or shows captures. Before, `Desktop::connect` failed first, with `unsupported_platform`. With `agent_approval = "never"` they get in, as that setting says. *Since D127 Pinakin asks there too.*
+
+**Selections.** `freeze` calls the same `grab`, so the daemon can freeze the screen on Windows as well, now that it can list the displays there (D125). A test does it with a fixed list. The app that shows the frozen frame is still Linux-only.
+
+**Checked** on the PC above with small windows of known pixels. In the PNG every pixel was right, and in the JPEG flat areas were off by at most 1 of 255. `--display` and `--region` cut out exactly the right pixels. `pinakin shot` took 54 ms as PNG and 113 ms as JPEG (median of 10), and 30 shots left no handle open. Not checked: several monitors, HDR, Remote Desktop, a PC without a GPU, and that the mouse pointer is left out.
+
+## Approval on Windows (2026-12-28)
+
+### D127. Windows asks with a toast
+On Windows, `ask` shows a notification with Allow and Deny (`crates/daemon/src/windows/toast.rs`). Windows calls it a toast. The answers mean what they mean on Linux (D56). There were three ways to ask:
+
+| | Toast | Message box on top | Small window of our own |
+| --- | --- | --- | --- |
+| Can take the keyboard from what you type in | no | yes | no, with `WS_EX_NOACTIVATE` |
+| Enter | nothing | Yes. With `MB_DEFBUTTON2`: No | nothing |
+| "y" | nothing | Yes, with `MB_DEFBUTTON2` too | nothing |
+| Nobody answers | is taken back | stays; `WTSSendMessageW` can close it | is closed |
+| Needs | notifications to be on, a name in the registry | nothing | a thread for the window, and its own drawing, scaling and support for screen readers |
+
+The keys in the second column were tried with `MessageBoxW` on a desktop that isn't on the screen. The rest is from Microsoft's docs.
+
+**Why a toast.** The agent decides when Pinakin asks, so the prompt can come up in the middle of a word. A box that takes the keyboard would let an agent in by a stray key, and `ask-once` would remember it. `WTSSendMessageW` takes the same styles, so it has the same problem. With OK and Cancel, and Cancel as the default, neither Enter nor "o" was a yes. But those buttons don't say what they do, and the box still takes the keyboard. A window of our own could work like a toast, for a lot more code.
+
+**What gets registered.** Windows knows the sender of a toast by an app ID, and shows the name that is registered for it. An installer would do that. A plain exe has none, so the daemon writes one key, for this user only and without administrator rights:
+
+- Key: `HKEY_CURRENT_USER\Software\Classes\AppUserModelId\io.github.youngoat911.pinakin`. That is the ID the desktop app has in `tauri.conf.json`.
+- Value: `DisplayName`, a `REG_SZ` with the text `Pinakin`. If there is one already, it stays, so an installer can set its own.
+- When: right before a prompt, if the name isn't there. If no agent ever has to be asked, nothing is written.
+- No `IconUri`: it takes the path of an image file, and a plain exe comes without one. So the toast has no icon of ours.
+- No `CustomActivator`: with one, Windows starts a program for a click even when the sender is gone. An answer may only reach the daemon that asked.
+- The key stays when `pinakin.exe` is deleted. [install.md](install.md#windows-preview) has the line that removes it, and Pinakin writes it again the next time it asks. Windows also keeps an entry of its own for an app that has shown notifications, under `HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Notifications\Settings`.
+
+**Answers.**
+- Only a press on Allow is a yes. Deny, a click on the text, closing the toast and clearing the notification centre give `consent_denied`. So does an Allow in the first half second. Nobody has read the prompt by then, and when two agents ask one after the other, it can be the second half of a double click on the first prompt.
+- A toast that leaves the screen by itself waits in the notification centre, and can be answered there. `scenario="reminder"` asks Windows to keep it on the screen. Microsoft's page says that this is ignored unless a button starts something in the background, and ours don't, so `duration="long"` is set too.
+- After a yes, Pinakin waits one second before it goes on. Windows slides the toast off the screen, which took up to 0.75 s, and without the wait the agent's first picture showed the prompt.
+- After 60 s the toast is taken back, and the error is `approval_timeout`. A click that still comes reaches nobody.
+- `approval_unavailable` is the answer when notifications are off (for the user, for Pinakin or by policy), when nobody can be asked (see below), and for every error.
+
+**A locked PC.** Windows can show reminders on the lock screen, where somebody else might press Allow. So Pinakin doesn't ask while the PC is locked, and a yes counts only if it is unlocked at that moment. It also doesn't ask while another user is at the screen, or as a service. `WTSQuerySessionInformationW` tells all of that. `OpenInputDesktop` would not: it also works in a session that nobody sees.
+
+**The texts.** The agent picks its name and part of what it asks for. In the prompt each is one line, of at most 32 and 80 characters: Microsoft's docs promise 4 lines of text below the title. Control characters, marks that turn text around and what XML doesn't allow become spaces, and a name with nothing left is `unknown-agent`. The Linux prompt has the same texts now. They go into the XML as text nodes, so a name can't add a button.
+
+**Every toast has its own tag.** Windows replaces a toast by the next one with the same tag. With one tag for all, a prompt that is taken back late, or a second daemon, could have taken away somebody else's.
+
+**No question without a use.** `record_start` and `extract_frames` don't work on Windows yet, so an agent gets `unsupported_platform` before the user is asked. A yes would have been for nothing, and it would have been remembered. *`record_start` works and asks since D130.*
+
+**The crate** is `windows` 0.62.2, because toasts are WinRT, which `windows-sys` doesn't have. It was in `Cargo.lock` already.
+
+**Checked** on Windows 11 26H2 (build 26300). The tests go through every event Windows can report, a late answer, a toast that comes up too late, and every character of Unicode, read back by Windows' own XML parser. One of them shows a real toast for a second, if notifications are on. With notifications off, an agent got `approval_unavailable` at once. Real toasts were answered with the mouse: Allow, Deny, the X and a click on the text did what is written above. One that nobody answered was gone after 60 s, and so was one whose daemon stopped. Enter and "y" went to the window in front and not to the toast. Not checked: a second user, Remote Desktop, a policy, Do not disturb and Windows 10. Also not checked is what Windows does with a toast whose daemon was killed. It is told that the toast is over after 70 s, a little later than the daemon's own 60 s, so that Windows never comes first.
+
+The PC was also locked while a prompt was up. The lock screen showed a notification from Pinakin with only the word "Private" in it, and no buttons. How much it shows there is one of Windows' settings, so a yes from the lock screen still doesn't count. The agent got `approval_timeout` after 60 s, and the notification was gone. A second agent asked while the PC was locked and had to wait for the first prompt to end; then it got `approval_unavailable`, because the PC was still locked.
+
+With Claude Code 2.1.334 as the agent, Deny gave it `consent_denied` and Allow gave it the picture. Its next request came through without a prompt.
+
+## Recording on Windows (2026-12-29)
+
+### D130. Windows records with Windows.Graphics.Capture and Media Foundation
+On Windows, `Recorder` takes pictures of the monitor from Windows.Graphics.Capture and gives them to Media Foundation's sink writer, which encodes H.264 and writes the MP4 (`crates/core/src/windows/recorder.rs`). Both come with Windows, so there is nothing to install. The other candidate in #97, GStreamer, would have to be installed first. What Linux and Windows share is in `crates/core/src/video.rs`: the crop, the bitrate and the length of a fragment.
+
+**Where the pictures come from.** There were three ways, tried on one PC: Windows 11 26H2 (build 26300), with one 2560×1600 monitor at 125 percent and 240 Hz on an Intel GPU, and an NVIDIA RTX 5060 without a monitor. Each ran for 10 s at 30 fps, while a small square on the screen kept changing.
+
+| | Windows.Graphics.Capture | Desktop duplication | GDI |
+| --- | --- | --- | --- |
+| Needs at least | Windows 10 version 1903 | Windows 8 | Windows 2000 |
+| One picture, median | 1.0 ms | 1.1 ms | 40 ms |
+| CPU for the pictures, of one core | 3.4% | 4.5% | 42% |
+| CPU with the Intel encoder | 11.9% | 10.5% | 54% |
+| New pictures for 301 frames | 299 | 291 | 249 |
+| When nothing changes | no new picture | no new picture | the same picture again |
+| The last change before the screen goes still | in the picture, 40 of 40 times | in the picture, 40 of 40 times | not tried |
+| The pointer | in the picture | in the picture here, but Windows can also hand it out apart from it, in three formats | missing |
+| A monitor that is turned | not tried | the picture is sideways, and we would have to turn it | not tried |
+| Border around the monitor | none on Windows 11, yellow on Windows 10 | none | none |
+| From a desktop that isn't on the screen | works, and shows the user's desktop | "Access is denied" | "Access is denied" (D126) |
+| With the NVIDIA GPU | works | no, only with the GPU that drives the monitor | uses no GPU |
+
+The minimum versions, the formats of the pointer, the turned monitor, the border on Windows 10 and the GPU that duplication needs are from Microsoft's docs. The rest was measured.
+
+**Why Windows.Graphics.Capture.** GDI is too slow: one picture takes longer than the 33 ms that a frame has. The other two cost about the same. But duplication would leave more to us: drawing the pointer when Windows hands it out apart, turning the picture of a turned monitor, and opening it again after every UAC prompt, lock and change of resolution. On this PC the pointer was always in the picture already, so the code that draws it couldn't have been tried. The price is Windows 10: there Windows draws a yellow border around the monitor while it is recorded, and nothing can switch it off. It isn't in the video. On Windows 11 Pinakin asks for none, and that works without a question to the user: 8651 of the 49,776 pixels at the edge of the screen were yellow without asking, and none after.
+
+**Colours.** The sink writer turns the pictures into BT.709 with the limited range, on the GPU if it can, and the file says so. Left alone, it took BT.601 for a video of 640×360, and still wrote BT.709 into the file. So the type between the two steps is set by hand. A test compares red, green, blue, white and black in Y, Cb and Cr. Each is off by at most 3 of 255, with the GPU, with Windows' own encoder and without a GPU.
+
+**Encoders.** The sink writer picks the encoder of the GPU that drives the monitor, so the pictures never leave it. If that one refuses, Windows' own encoder does it on the CPU. The settings are those of Linux (D33): 8000 kbit/s at 30 fps, and a key frame every 2 s. The bitrate may vary, though. At a constant one the Intel encoder used 3 MB for 4 s of a pattern that hardly changes, and at a variable one 21 KB. There are no B-frames: with them, Windows' own encoder started the video one frame late.
+
+Both encoders refused 5120×2880 pixels. Windows' own one keeps to level 5.2 of H.264, which is 4096×2304 up to 56 fps, and refused anything above that. So the full size is tried first, and if nobody takes it, the video is scaled down to level 5.2: a 5120×2880 monitor gives 4096×2304. Windows' own encoder also refused frames of 32×32 pixels, so a region has to be at least 48×48 on Windows (D59).
+
+The encoder of a GPU can need more than that. NVIDIA's took 146×50 pixels, but not 146×48 or 144×144. The sink writer then found "Microsoft AVC DX12 Encoder HMFT", which started and failed at the end, so there was no recording. Nobody can tell before the end, and other GPUs may have other limits. So a video with a side under 256 pixels always goes to Windows' own encoder. At that size it has little to do.
+
+**Time.** Windows only reports changes. So at every step of the clock a frame is written, with the last picture if there is no new one. Frame `n` starts `n / fps` seconds after the first one. That is never added up, so nothing drifts. If a frame comes late, the ones it came too late for are left out, and the one before stays on longer. The sink writer has to be told how long that is. Otherwise a gap at the end of a fragment closes, and every frame after it is early. So each frame is written when the next one comes. The sink writer would also fill such a gap with frames of its own. That is switched off, because it gives an encoder that is too slow even more to do.
+
+**A recording that is cut off** plays up to its last fragment of one second, as on Linux (D42). The daemon was killed 9.0 s after the start, and the file had 8.0 s. The PC was busy with a build then, and one second had 12 frames instead of 30. It still lasted a second. A test copies the file while it is written, and reads the copy with Windows' own reader. The reader plays it, but doesn't know its length.
+
+**When it ends.**
+- `toggle`, `private on` and a stopping daemon finish the file. That took 0.1 to 0.2 s.
+- If the monitor is unplugged or gets another resolution, the recording ends by itself and the file is complete. The next `toggle` reports it (D31).
+- While the PC is locked, the video shows the lock screen, and nothing from behind it. The page for the PIN and a UAC prompt have a desktop of their own. While one of them is open, the last picture from before stays in the video. Windows itself would go on: while an empty desktop was on the screen for a second, its pictures still showed what changed on the desktop behind it. A screenshot fails there (D126), so a recording doesn't look there either. A recording can't start then: the error is `no_display`.
+- If the GPU is reset, the encoder is gone with it. The file is finished if that still works. If not, it is kept when it has at least the first two seconds, and the error says where it is.
+- A `Recorder` that is dropped stops too, so the thread that captures never outlives its owner.
+- Nothing waits forever: a start gets 30 s, the first picture 5 s, and the end of the file 10 s. On this PC a start took 1.1 s, nearly all of it for the Intel encoder, and 3 s the first time.
+
+**Which monitor.** Windows has no dialog to choose one in. Without `--display` or `--region`, `toggle` records the main monitor, and `status` names it. One recording shows one monitor, as on Linux (D26), so there is no video of all monitors together.
+
+**Windows without Media Foundation.** The N editions come without it, and so does Windows Server. If `pinakin.exe` imported its DLLs, it wouldn't start there at all, not even for a screenshot. So they are loaded when a recording starts. Without them the error is `encoder_unavailable`, and it names the Media Feature Pack. A test makes sure that `pinakin.exe` doesn't import them.
+
+**Agents.** `record_start` asks now, like `screenshot` (D127). `extract_frames` still answers `unsupported_platform` (#98).
+
+**The crate** is `windows` 0.62, which came in with D127. Nearly all of this is COM, and `windows-sys` has no COM interfaces.
+
+**CI** installs Media Foundation on the Windows runner, because Windows Server comes without it. The tests that record skip themselves if it's missing.
+
+**Checked** on the PC above. A window with a running clock, colours and text was recorded for 20 s and played in Windows' Media Player: everything was sharp, and while 10.98 s went by, the clock in the video went on by 10.96 s. Read back from the file, the clock was at most 13 ms off from the time of its frame in all 595 frames, and the colours at most 2 of 255. With the PC locked, a recording went on through the lock screen, the page for the PIN and back to the desktop, and showed what is written above. On that page, a new recording and a screenshot failed with `no_display`. A UAC prompt was not tried.
+
+Of the other files only the numbers were read. 20 s of the whole monitor at 30 fps gave 601 frames and 20.03 s, with none left out, in 3.1 MB. The daemon used 7.6% of a core. 5 minutes gave 9002 frames and 300.07 s, 300.0 s by the clock, again with none left out, at 9.0% of a core, and the memory levelled off. `--region 100,100,401,301` at 60 fps gave 500×376 pixels. The Intel encoder ran in all of these. A trial program recorded the same monitor with the NVIDIA GPU: Windows picked "Microsoft AVC DX12 Encoder HMFT", and it took 9.6% of a core. Pinakin itself always takes the GPU that drives the monitor. Not checked: several monitors, a turned one, unplugging one or changing its resolution, HDR, a GPU reset, Remote Desktop, an N edition, an AMD GPU and Windows 10.
+
 ## Open issues
 
 - **O1. Hyprland is unchecked (R11).** `pinakin shot` has been checked on niri only. The user will check Hyprland after setting up dual boot, around 2026-12-18 to 2026-12-19. Each milestone also needs COSMIC.
@@ -889,8 +1075,8 @@ The user asked for a website where people can download Pinakin and share it, wit
 - **O14. The Figma mock has one stale screen.** In "Home · light", the capture tiles still use dark colors. The app is right; only the mock needs fixing once the Figma plan allows edits.
 - **O23.** *Closed by D107.*
 - **O24. The release workflow hasn't run on a tag.** Dry runs cover everything up to the release files (D100), but the `attest` and `release` jobs run only on a tag, so they first run on the first real one. Check the draft before publishing it (`docs/releasing.md`).
-- **O25. A Windows client trusts whoever serves the pipe name.** Another user could create `\\.\pipe\pinakin-…` before the daemon starts. The daemon then fails to start, which is loud. But clients would send their requests to the impostor and trust its replies. Before Windows capture ships, the client must check that the pipe's server runs as the same user: `GetNamedPipeServerProcessId`, then that process's token. Until then nothing on Windows can capture, so the impostor learns little.
-- **O26. Windows and macOS are untested on real machines (D113).** CI builds them and runs the portable tests. One question is open: whether a daemon started by an MCP host inside a Windows job object stops when the host closes the job.
+- **O25.** *Closed by D146.* Before a Windows client sends anything, it checks that the pipe's server runs as the same user: `GetNamedPipeServerProcessId`, then that process's token.
+- **O26. Windows and macOS are barely tested on real machines (D113).** CI builds them and runs the portable tests. Screenshots on Windows were checked on one PC with one monitor (D126). Two things are open on Windows. Does a daemon started by an MCP host inside a job object stop when the host closes the job? And a daemon started by the CLI keeps the CLI's output open, so a script that reads the output of the first command waits until the daemon stops.
 
 ## Manual M3 check
 
