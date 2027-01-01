@@ -6,8 +6,8 @@
 //! `$XDG_STATE_HOME/pinakin/approvals.json`; `always` asks every time;
 //! `never` doesn't ask.
 //!
-//! The prompt is a Linux notification for now. Elsewhere asking fails with
-//! `approval_unavailable`, so an agent is never let in unasked (D113).
+//! There is a prompt on Linux and on Windows (D127). Elsewhere asking fails
+//! with `approval_unavailable`, so an agent is never let in unasked (D113).
 
 use std::collections::BTreeMap;
 #[cfg(target_os = "linux")]
@@ -28,8 +28,19 @@ use zbus::zvariant::Value;
 
 use crate::protocol::ErrorReply;
 
+#[cfg(windows)]
+#[path = "windows/toast.rs"]
+mod toast;
+#[cfg(windows)]
+use toast::ask;
+
 /// How long a prompt waits for an answer.
 pub const APPROVAL_TIMEOUT: Duration = Duration::from_secs(60);
+
+/// The most characters of an agent's name, and of what it wants to do, that
+/// a prompt shows.
+const NAME_CHARS: usize = 32;
+const WHAT_CHARS: usize = 80;
 
 #[cfg(target_os = "linux")]
 const BUS_NAME: &str = "org.freedesktop.Notifications";
@@ -40,7 +51,7 @@ const INTERFACE: &str = "org.freedesktop.Notifications";
 /// How long to wait for an action after the prompt closed.
 #[cfg(target_os = "linux")]
 const LATE_ACTION: Duration = Duration::from_millis(200);
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", windows))]
 const ALLOW: &str = "allow";
 #[cfg(target_os = "linux")]
 const DENY: &str = "deny";
@@ -87,12 +98,8 @@ impl Approvals {
         if once && self.is_remembered(client) {
             return Ok(());
         }
-        let body = if once {
-            format!("{client} wants to {what}. If you allow it, Pinakin won't ask again for {client}.")
-        } else {
-            format!("{client} wants to {what}.")
-        };
-        if !ask(desktop, &format!("Allow {client} to see your screen?"), &body, self.timeout).await? {
+        let (summary, body) = question(client, what, once);
+        if !ask(desktop, &summary, &body, self.timeout).await? {
             return Err(ErrorReply::new(
                 "consent_denied",
                 format!("the user did not allow {client} to {what}"),
@@ -121,6 +128,45 @@ impl Approvals {
             tracing::warn!(error = %e, "saving approvals failed; Pinakin will ask again");
         }
     }
+}
+
+/// The title and the text of a prompt. The text has one line per sentence:
+/// what the agent wants, and that Pinakin won't ask again.
+fn question(client: &str, what: &str, once: bool) -> (String, String) {
+    let (mut client, what) = (one_line(client, NAME_CHARS), one_line(what, WHAT_CHARS));
+    if client.is_empty() {
+        // As the MCP server calls an agent that gives no name.
+        client = "unknown-agent".to_owned();
+    }
+    let summary = format!("Allow {client} to see your screen?");
+    let mut body = format!("{client} wants to {what}.");
+    if once {
+        body += &format!("\nIf you allow it, Pinakin won't ask again for {client}.");
+    }
+    (summary, body)
+}
+
+/// `text` as one line of at most `max` characters. The agent picks its name
+/// and what it asks for, and neither may push the rest of the prompt out of
+/// sight or turn it around.
+fn one_line(text: &str, max: usize) -> String {
+    let gap = |c: char| match c {
+        // XML doesn't allow these two.
+        '\u{fffe}' | '\u{ffff}' => true,
+        // Nobody sees these.
+        '\u{200b}' | '\u{2060}' | '\u{feff}' => true,
+        // These change the direction of the text after them.
+        '\u{61c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' => true,
+        _ => c.is_whitespace() || c.is_control(),
+    };
+    let line = text.split(gap).filter(|word| !word.is_empty()).collect::<Vec<_>>().join(" ");
+    let chars: Vec<char> = line.chars().collect();
+    if chars.len() <= max {
+        return line;
+    }
+    // Both ends stay: a path ends in the name of the file.
+    let (start, end) = (max / 2, (max - 1) / 2);
+    chars[..start].iter().chain(&['…']).chain(&chars[chars.len() - end..]).collect()
 }
 
 /// `approvals.json` in the state folder: `$XDG_STATE_HOME/pinakin` on Linux
@@ -174,13 +220,24 @@ fn unavailable(detail: impl std::fmt::Display) -> ErrorReply {
     #[cfg(target_os = "linux")]
     const NEEDS: &str = "It needs a notification server with action buttons; or set \
                          agent_approval = \"never\" under [privacy]";
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(windows)]
+    const NEEDS: &str = "It needs you at the unlocked PC, with notifications on for the PC and for Pinakin \
+                         (Settings > System > Notifications); or set agent_approval = \"never\" under [privacy]";
+    #[cfg(not(any(target_os = "linux", windows)))]
     const NEEDS: &str = "To let agents in without asking, set agent_approval = \"never\" under [privacy]";
     ErrorReply::new("approval_unavailable", format!("Pinakin could not ask for approval ({detail}). {NEEDS}"))
 }
 
+#[cfg(any(target_os = "linux", windows))]
+fn nobody_answered(timeout: Duration) -> ErrorReply {
+    ErrorReply::new(
+        "approval_timeout",
+        format!("nobody answered the approval prompt within {} s", timeout.as_secs()),
+    )
+}
+
 /// Asks the user, and fails closed: there is no prompt here yet.
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "linux", windows)))]
 async fn ask(
     _desktop: impl AsyncFnOnce() -> Result<Desktop, ErrorReply>,
     _summary: &str,
@@ -259,10 +316,7 @@ async fn ask(
         }
         Err(_) => {
             let _ = proxy.call_method("CloseNotification", &(id,)).await;
-            Err(ErrorReply::new(
-                "approval_timeout",
-                format!("nobody answered the approval prompt within {} s", timeout.as_secs()),
-            ))
+            Err(nobody_answered(timeout))
         }
     }
 }
@@ -273,13 +327,64 @@ mod tests {
 
     /// The error when a client must be asked and there is no desktop to reach.
     const ASKING_FAILS: &str =
-        if cfg!(target_os = "linux") { "no_session_bus" } else { "approval_unavailable" };
+        if cfg!(any(target_os = "linux", windows)) { "no_session_bus" } else { "approval_unavailable" };
 
     #[tokio::test]
     async fn never_needs_no_bus() {
         let a = Approvals::new(None, APPROVAL_TIMEOUT);
         let no_bus = async || -> Result<Desktop, ErrorReply> { panic!("must not connect") };
         a.require("x", "look", AgentApproval::Never, no_bus).await.unwrap();
+    }
+
+    #[test]
+    fn the_prompt_says_who_wants_what() {
+        let (summary, body) = question("claude-code", "take a screenshot of display A", true);
+        assert_eq!(summary, "Allow claude-code to see your screen?");
+        assert_eq!(
+            body,
+            "claude-code wants to take a screenshot of display A.\n\
+             If you allow it, Pinakin won't ask again for claude-code."
+        );
+        let (_, body) = question("claude-code", "take a screenshot of display A", false);
+        assert_eq!(body, "claude-code wants to take a screenshot of display A.");
+    }
+
+    #[test]
+    fn what_an_agent_sends_cannot_hide_the_question() {
+        let long = "x".repeat(60_000);
+        let (summary, body) =
+            question(&format!("claude\r\n\n\ncode{long}"), &format!("look\u{2028}{long}"), true);
+        assert!(summary.starts_with("Allow claude codexxx") && summary.ends_with("xxx to see your screen?"));
+        let lines: Vec<&str> = body.split(char::is_control).collect();
+        assert_eq!(lines.len(), 2, "{body}");
+        assert!(lines[0].contains("xxx wants to look xxx"), "{body}");
+        assert!(
+            lines[1].starts_with("If you allow it, Pinakin won't ask again for claude codexxx"),
+            "{body}"
+        );
+        assert!(body.chars().count() < 250, "{body}");
+    }
+
+    #[test]
+    fn an_agent_with_nothing_to_read_in_its_name_is_unknown() {
+        for name in ["", " \n", "\u{0}\u{7f}", "\u{202e}\u{2069}", "\u{200b}\u{feff}", "\u{ffff}"] {
+            let (summary, body) = question(name, "look", false);
+            assert_eq!(summary, "Allow unknown-agent to see your screen?", "{name:?}");
+            assert_eq!(body, "unknown-agent wants to look.");
+        }
+    }
+
+    #[test]
+    fn a_line_keeps_both_ends_and_loses_what_is_no_text() {
+        assert_eq!(one_line(" a\tb\u{0}\u{1b}c\u{202e}d\u{2067}\u{200b}e\u{ffff} ", 40), "a b c d e");
+        assert_eq!(one_line("日本語 é ا 🙂", 40), "日本語 é ا 🙂");
+        assert_eq!(one_line("12345", 5), "12345");
+        assert_eq!(one_line("123456", 5), "12…56");
+        assert_eq!(one_line("1234567", 6), "123…67");
+        let path = format!("see frames of the recording {}/pinakin-1.mp4", "d/".repeat(200));
+        let line = one_line(&path, WHAT_CHARS);
+        assert_eq!(line.chars().count(), WHAT_CHARS);
+        assert!(line.starts_with("see frames of the recording d/") && line.ends_with("/pinakin-1.mp4"));
     }
 
     #[tokio::test]

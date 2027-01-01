@@ -31,8 +31,8 @@ pub const DEFAULT_LATEST: u32 = 5;
 pub const MAX_LATEST: u32 = 20;
 
 const INSTRUCTIONS: &str = "\
-Pinakin captures this Linux desktop (Wayland) so you can see what is on screen, \
-for example the UI you are working on. Coordinates are compositor logical \
+Pinakin captures this desktop so you can see what is on screen, for example \
+the UI you are working on. Coordinates are compositor logical \
 coordinates, the same as `list_displays` reports; call it first to find monitor \
 names and positions. Always pass a `display` or a `region`: captures without one \
 fail with `scope_denied` unless the user allowed full-display capture. The user \
@@ -76,7 +76,7 @@ pub struct ScreenshotParams {
 pub struct RecordStartParams {
     /// Frames per second, 1 to 120. Default from the user's config (30).
     pub fps: Option<u32>,
-    /// Record this rectangle, at least 32x32, inside one monitor.
+    /// Record this rectangle inside one monitor. At least 32x32, or 48x48 on Windows.
     pub region: Option<Region>,
     /// Record one monitor, by name from `list_displays`.
     pub display: Option<String>,
@@ -243,9 +243,10 @@ impl Pinakin {
 
     #[tool(
         description = "Start recording the screen to an MP4 file. Returns the recording id. \
-        Pass `display` or `region` (at least 32x32); without them the call fails with `scope_denied` \
-        unless the user allowed full-display capture, and then the user picks a monitor. Only one \
-        recording runs at a time; stop it with `record_stop`.",
+        Pass `display` or `region` (at least 32x32, or 48x48 on Windows); without them the call fails \
+        with `scope_denied` unless the user allowed full-display capture. Then the user picks a \
+        monitor, or on Windows the main one is recorded. Only one recording runs at a time; stop it \
+        with `record_stop`.",
         annotations(
             title = "Start a recording",
             read_only_hint = false,

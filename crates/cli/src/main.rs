@@ -85,7 +85,8 @@ struct ShotArgs {
 #[derive(Debug, Args)]
 struct ToggleArgs {
     /// Record one monitor, by connector name (e.g. eDP-1). Without --display
-    /// or --region, pick the monitor in the portal dialog.
+    /// or --region, pick the monitor in the portal dialog; on Windows it is
+    /// the main one.
     #[arg(long, value_name = "NAME", conflicts_with = "region")]
     display: Option<String>,
 

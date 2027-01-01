@@ -108,10 +108,13 @@ jobs:
             README.md
             docs/*.md
 
-  # Capture is Linux-only for now (D113). This keeps the rest building and
-  # tested on Windows and macOS: the config, the capture list, the daemon
-  # over its named pipe or socket, and `unsupported_platform` for capture.
-  # The desktop app is not built here. Nothing here proves capture works.
+  # This keeps Windows and macOS building and tested (D113): the config, the
+  # capture list, the daemon over its named pipe or socket, and
+  # `unsupported_platform` for what can't be captured there yet. On Windows
+  # the tests also take a screenshot, if the runner has a desktop (D126), show
+  # the approval prompt for a second, if it has notifications (D127), and record
+  # a test pattern and read it back (D130, D131).
+  # The desktop app is not built here.
   other-systems:
     name: clippy and tests (${{ matrix.os }})
     strategy:
@@ -131,6 +134,13 @@ jobs:
           components: clippy
 
       - uses: Swatinem/rust-cache@v2
+
+      # Recordings are encoded with it, and Windows Server comes without it.
+      # The tests that need it skip themselves if it's missing.
+      - name: Install Media Foundation
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: Install-WindowsFeature Server-Media-Foundation
 
       - name: Clippy
         run: cargo clippy --all-targets --locked -- -D warnings
