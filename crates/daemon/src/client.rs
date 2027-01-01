@@ -3,6 +3,7 @@
 
 use std::io;
 use std::path::Path;
+#[cfg(unix)]
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
@@ -24,6 +25,9 @@ pub enum ClientError {
     Unavailable(Duration),
     #[error("could not start the daemon: {0}")]
     Spawn(#[source] io::Error),
+    /// On Windows, another user may be serving the daemon's pipe (D146).
+    #[error("{0}, so Pinakin sent nothing; end that process or restart Windows, then try again")]
+    Untrusted(String),
     #[error("talking to the daemon failed: {0}")]
     Io(#[from] io::Error),
     #[error("invalid reply from the daemon: {0}")]
@@ -37,39 +41,79 @@ impl ClientError {
             ClientError::NotRunning | ClientError::Unavailable(_) | ClientError::Spawn(_) => {
                 "daemon_unavailable"
             }
+            ClientError::Untrusted(_) => "daemon_untrusted",
             ClientError::Io(_) | ClientError::Protocol(_) => "daemon_protocol",
         }
     }
 }
 
-/// Starts `exe daemon` detached from the caller: in its own process group,
-/// with stdin, stdout and stderr closed, so the daemon and its recordings
-/// outlive the CLI, the MCP server or the UI that started it.
+/// Starts `exe daemon` detached from the caller: in its own process group and
+/// without the caller's stdin, stdout and stderr, so the daemon and its
+/// recordings outlive the CLI, the MCP server or the UI that started it.
 pub fn spawn_daemon(exe: &Path, verbose: bool) -> io::Result<()> {
-    let mut cmd = Command::new(exe);
-    cmd.arg("daemon");
-    if verbose {
-        cmd.arg("--verbose");
-    }
-    cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
-    detach(&mut cmd);
-    cmd.spawn().map(drop)
+    spawn_detached(exe, if verbose { &["daemon", "--verbose"] } else { &["daemon"] })
 }
 
 #[cfg(unix)]
-fn detach(cmd: &mut Command) {
+fn spawn_detached(exe: &Path, args: &[&str]) -> io::Result<()> {
     use std::os::unix::process::CommandExt;
-    cmd.process_group(0);
+    let mut cmd = Command::new(exe);
+    cmd.args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    cmd.process_group(0).spawn().map(drop)
 }
 
 /// A new process group, so Ctrl+C in the caller's console doesn't reach the
 /// daemon, and no console window of its own (D113).
+///
+/// `Command` passes on every handle of ours that is marked as inheritable,
+/// whatever stdin, stdout and stderr are set to. If a script reads our output,
+/// the script's pipe is one of them, and often so is the pipe for the output of
+/// the script itself. Whoever reads those would wait until the daemon stops, so
+/// this passes none on. `Command` can do that too, but only from Rust 1.101 on
+/// (`inherit_handles`).
 #[cfg(windows)]
-fn detach(cmd: &mut Command) {
-    use std::os::windows::process::CommandExt;
-    const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    cmd.creation_flags(CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW);
+fn spawn_detached(exe: &Path, args: &[&str]) -> io::Result<()> {
+    use std::ffi::OsString;
+    use std::os::windows::ffi::OsStrExt;
+    use std::os::windows::io::{FromRawHandle, OwnedHandle};
+    use std::ptr::null;
+    use windows_sys::Win32::System::Threading::{
+        CREATE_NEW_PROCESS_GROUP, CREATE_NO_WINDOW, CreateProcessW, PROCESS_INFORMATION, STARTUPINFOW,
+    };
+
+    // A path can't contain quotes, and our arguments need none.
+    let mut line = OsString::from("\"");
+    line.push(exe);
+    line.push("\" ");
+    line.push(args.join(" "));
+    let mut line: Vec<u16> = line.encode_wide().chain([0]).collect();
+    let program: Vec<u16> = exe.as_os_str().encode_wide().chain([0]).collect();
+
+    let startup = STARTUPINFOW { cb: size_of::<STARTUPINFOW>() as u32, ..Default::default() };
+    let mut started = PROCESS_INFORMATION::default();
+    // SAFETY: both strings end with a zero, and all of it outlives the call.
+    let ok = unsafe {
+        CreateProcessW(
+            program.as_ptr(),
+            line.as_mut_ptr(),
+            null(),
+            null(),
+            0, // bInheritHandles
+            CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW,
+            null(),
+            null(),
+            &startup,
+            &mut started,
+        )
+    };
+    if ok == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    for handle in [started.hProcess, started.hThread] {
+        // SAFETY: the handle was just opened, and nothing else closes it.
+        drop(unsafe { OwnedHandle::from_raw_handle(handle) });
+    }
+    Ok(())
 }
 
 /// The systemd user unit that runs `pinakin daemon` (D90).
@@ -143,9 +187,10 @@ pub fn systemd_can_serve(
 }
 
 async fn connect(socket: &Path) -> Result<ClientStream, ClientError> {
-    transport::connect(socket)
-        .await
-        .map_err(|e| if transport::is_not_running(&e) { ClientError::NotRunning } else { ClientError::Io(e) })
+    transport::connect(socket).await.map_err(|e| match e {
+        ClientError::Io(e) if transport::is_not_running(&e) => ClientError::NotRunning,
+        e => e,
+    })
 }
 
 async fn exchange(mut stream: ClientStream, request: &impl Serialize) -> Result<Response, ClientError> {

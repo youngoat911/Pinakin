@@ -108,10 +108,11 @@ jobs:
             README.md
             docs/*.md
 
-  # Capture is Linux-only for now (D113). This keeps the rest building and
-  # tested on Windows and macOS: the config, the capture list, the daemon
-  # over its named pipe or socket, and `unsupported_platform` for capture.
-  # The desktop app is not built here. Nothing here proves capture works.
+  # This keeps Windows and macOS building and tested (D113): the config, the
+  # capture list, the daemon over its named pipe or socket, and
+  # `unsupported_platform` for what can't be captured there yet. On Windows
+  # the tests also take a screenshot, if the runner has a desktop (D126).
+  # The desktop app is not built here.
   other-systems:
     name: clippy and tests (${{ matrix.os }})
     strategy:

@@ -57,9 +57,8 @@ pub enum Error {
     #[error("invalid timestamp: {0}")]
     InvalidTimestamp(String),
 
-    /// Something Pinakin can't do on this system yet: capture works only on
-    /// Linux with Wayland for now (D113).
-    #[error("{0} is not supported on {os} yet; Pinakin captures only on Linux with Wayland for now", os = std::env::consts::OS)]
+    /// Something Pinakin can't do on this system yet (D113).
+    #[error("{0} is not supported on {os} yet", os = std::env::consts::OS)]
     Unsupported(&'static str),
 
     #[error("{context}: {source}")]

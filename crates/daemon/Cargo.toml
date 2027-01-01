@@ -22,6 +22,10 @@ base64.workspace = true
 zbus.workspace = true
 futures-util.workspace = true
 
+# To check who serves the named pipe (D146).
+[target.'cfg(windows)'.dependencies]
+windows-sys.workspace = true
+
 [dev-dependencies]
 tempfile.workspace = true
 image.workspace = true

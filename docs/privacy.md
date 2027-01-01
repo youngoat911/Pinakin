@@ -24,10 +24,17 @@ or sandbox without access to your session, or on another machine.
 
 ## What Pinakin does with your screen
 
-- Captures go through the desktop portal only, so your compositor knows
-  about each one, and the share dialog asks before the first recording.
+- On Linux, captures go through the desktop portal only, so your compositor
+  knows about each one, and the share dialog asks before the first
+  recording.
+- On Windows there is no portal: Pinakin reads the screen itself, and
+  Windows doesn't ask you first. Private mode, the scope rule and the audit
+  log work as described below. There is no approval prompt yet, so agents are
+  refused (see [Approval](#approval)).
 - Screenshots are saved to `~/Pictures/Pinakin/` and recordings to
-  `~/Videos/Pinakin/` (configurable).
+  `~/Videos/Pinakin/` (configurable). On Windows, OneDrive may back up your
+  Pictures folder, and then it uploads your screenshots too. Set
+  `screenshot_dir` to another folder to keep them on the PC.
 - To select an area (`pinakin-app --select`), the daemon first takes one
   screenshot of the whole desktop, the "frozen frame", for the overlay to
   show. It stays in `$XDG_RUNTIME_DIR/pinakin/frozen/`, readable only by
@@ -98,13 +105,16 @@ without one fails with `scope_denied`, unless you set
 Wayland, apps can't identify each other's windows. For the same reason it
 can't hide a password manager or other sensitive window from a capture.
 Use private mode, or point agents at a display or region that doesn't show
-it.
+it. On Windows, a window can ask to be left out of captures; it is then
+black or missing in the picture.
 
 ### Approval
 
 `agent_approval` under `[privacy]` decides when Pinakin asks you. Asking
 means a desktop notification, "Allow <agent> to see your screen?", with
 Allow and Deny buttons. It needs a notification server that shows buttons.
+Windows has no prompt yet, so there these requests fail with
+`approval_unavailable`, unless you set `"never"`.
 
 Requests that ask: `screenshot`, `record_start`, `latest_screenshots`,
 `list_captures` and `extract_frames`. Requests that never ask:

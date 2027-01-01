@@ -1,11 +1,15 @@
 //! The desktop session that captures go through (D113).
 //!
 //! On Linux this is the D-Bus session bus, where the desktop portal and the
-//! notification server live. Other systems have no capture backend yet, so
-//! [`Desktop::connect`] fails there with [`Error::Unsupported`], and every
-//! capture fails with it too.
+//! notification server live. On Windows there is nothing to connect to: a
+//! program can read the screen of the session it runs in (D126). Other
+//! systems have no capture backend yet, so [`Desktop::connect`] fails there
+//! with [`unsupported_platform`](crate::Error::Unsupported), and every capture
+//! fails with it too.
 
-use crate::error::{Error, Result};
+#[cfg(not(windows))]
+use crate::error::Error;
+use crate::error::Result;
 
 /// A connection to the user's desktop session.
 #[derive(Debug, Clone)]
@@ -29,7 +33,12 @@ impl Desktop {
             };
             conn.map(|bus| Desktop { bus }).map_err(|e| Error::NoSessionBus(e.to_string()))
         }
-        #[cfg(not(target_os = "linux"))]
+        #[cfg(windows)]
+        {
+            let _ = address;
+            Ok(Desktop {})
+        }
+        #[cfg(not(any(target_os = "linux", windows)))]
         {
             let _ = address;
             Err(Error::Unsupported("capturing the screen"))
