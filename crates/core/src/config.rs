@@ -19,6 +19,8 @@ pub enum ImageFormat {
     Png,
     #[serde(alias = "jpg")]
     Jpeg,
+    /// Lossless.
+    Webp,
 }
 
 impl ImageFormat {
@@ -26,7 +28,16 @@ impl ImageFormat {
         match self {
             ImageFormat::Png => "png",
             ImageFormat::Jpeg => "jpg",
+            ImageFormat::Webp => "webp",
         }
+    }
+
+    /// The format of a screenshot, from the extension of its file.
+    pub fn of(path: &Path) -> Option<ImageFormat> {
+        let extension = path.extension()?;
+        [ImageFormat::Png, ImageFormat::Jpeg, ImageFormat::Webp]
+            .into_iter()
+            .find(|format| extension == format.extension())
     }
 }
 
@@ -37,7 +48,8 @@ impl std::str::FromStr for ImageFormat {
         match s.to_ascii_lowercase().as_str() {
             "png" => Ok(ImageFormat::Png),
             "jpeg" | "jpg" => Ok(ImageFormat::Jpeg),
-            other => Err(format!("unknown format {other:?}; use png or jpeg")),
+            "webp" => Ok(ImageFormat::Webp),
+            other => Err(format!("unknown format {other:?}; use png, jpeg or webp")),
         }
     }
 }
@@ -429,7 +441,15 @@ audit_log_days = 7
     fn format_parses_from_cli_text() {
         assert_eq!("PNG".parse::<ImageFormat>().unwrap(), ImageFormat::Png);
         assert_eq!("jpg".parse::<ImageFormat>().unwrap(), ImageFormat::Jpeg);
-        assert!("webp".parse::<ImageFormat>().is_err());
+        assert_eq!("webp".parse::<ImageFormat>().unwrap(), ImageFormat::Webp);
+        assert!("gif".parse::<ImageFormat>().is_err());
+        let config = Config::parse("[output]\nscreenshot_format = \"webp\"\n", Path::new("c.toml")).unwrap();
+        assert_eq!(config.output.screenshot_format, ImageFormat::Webp);
+        for format in [ImageFormat::Png, ImageFormat::Jpeg, ImageFormat::Webp] {
+            let file = format!("/p/pinakin-1.{}", format.extension());
+            assert_eq!(ImageFormat::of(Path::new(&file)), Some(format));
+        }
+        assert_eq!(ImageFormat::of(Path::new("/p/pinakin-1.mp4")), None);
         assert_eq!(ImageFormat::Jpeg.extension(), "jpg");
     }
 }

@@ -237,7 +237,7 @@ pub async fn copy_text(app: &AppHandle, text: String) -> Result<()> {
     .await
 }
 
-/// Puts `img` in the clipboard, for a drawing that has no file.
+/// Puts `img` in the clipboard. It stays there while the app runs.
 pub async fn copy_pixels(app: &AppHandle, img: image::DynamicImage) -> Result<()> {
     let img = img.into_rgba8();
     let (width, height) = (img.width() as i32, img.height() as i32);
@@ -251,16 +251,15 @@ pub async fn copy_pixels(app: &AppHandle, img: image::DynamicImage) -> Result<()
     .await
 }
 
-/// Puts the image in the clipboard. It stays there while the app runs.
+/// Puts the image at `path` in the clipboard.
 pub async fn copy_image(app: &AppHandle, path: &Path) -> Result<()> {
-    let path = path.to_owned();
-    on_main(app, move || {
-        let pixbuf = gtk::gdk_pixbuf::Pixbuf::from_file(&path)
-            .map_err(|e| UiError::new("copy_failed", format!("{}: {e}", path.display())))?;
-        clipboard().set_image(&pixbuf);
-        Ok(())
-    })
-    .await
+    // Not decoded by GTK: for WebP it needs a package that many systems lack.
+    let file = path.to_owned();
+    let img = tokio::task::spawn_blocking(move || image::open(file))
+        .await
+        .map_err(|e| UiError::new("internal", e.to_string()))?
+        .map_err(|e| UiError::new("copy_failed", format!("{}: {e}", path.display())))?;
+    copy_pixels(app, img).await
 }
 
 /// Tells the user how something they started from outside the window went:

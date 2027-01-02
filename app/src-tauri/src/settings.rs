@@ -27,7 +27,7 @@ pub struct Settings {
     /// The same folders, expanded.
     pub screenshot_dir_path: PathBuf,
     pub video_dir_path: PathBuf,
-    /// `png` or `jpeg`.
+    /// `png`, `jpeg` or `webp`.
     pub screenshot_format: &'static str,
     /// Show each capture in the corner of the screen.
     pub preview: bool,
@@ -107,7 +107,7 @@ fn one_of(key: &str, value: &Value, allowed: &[&str]) -> Result<String> {
 fn item_for(key: &str, value: &Value) -> Result<(&'static str, String, toml_edit::Value)> {
     let v: toml_edit::Value = match key {
         "screenshot_dir" | "video_dir" => string(key, value)?.into(),
-        "screenshot_format" => one_of(key, value, &["png", "jpeg"])?.into(),
+        "screenshot_format" => one_of(key, value, &["png", "jpeg", "webp"])?.into(),
         "fps" | "audit_log_days" => integer(key, value)?.into(),
         "preview" | "private_mode" | "agent_full_display" => boolean(key, value)?.into(),
         "agent_approval" => one_of(key, value, &["always", "ask-once", "never"])?.into(),
@@ -179,6 +179,7 @@ fn view(path: &Path, config: &Config, doc: &DocumentMut) -> Settings {
         screenshot_format: match config.output.screenshot_format {
             ImageFormat::Png => "png",
             ImageFormat::Jpeg => "jpeg",
+            ImageFormat::Webp => "webp",
         },
         preview: config.output.preview,
         fps: config.recording.fps,

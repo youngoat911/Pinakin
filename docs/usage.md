@@ -104,7 +104,7 @@ Settings live in `~/.config/pinakin/config.toml`. The app's Settings page edits 
 [output]
 screenshot_dir = "~/Pictures/Pinakin"
 video_dir      = "~/Videos/Pinakin"
-screenshot_format = "png"
+screenshot_format = "png"         # or "jpeg", or "webp" for smaller files with the same pixels
 preview        = true             # show each capture in the corner of the screen
 
 [recording]

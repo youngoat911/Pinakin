@@ -195,6 +195,23 @@ async fn relative_dir_is_resolved_against_the_callers_cwd() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_webp_has_the_same_pixels_as_the_png() {
+    let bus = PrivateBus::start();
+    let portal_dir = tempfile::tempdir().unwrap();
+    let _portal = MockPortal::start(&bus, FULL, portal_dir.path()).await;
+    let env = Env::new(&bus);
+
+    let (png, webp) = (env.shot(&[]).await, env.shot(&["--format", "webp"]).await);
+
+    assert!(webp.status.success(), "{}", stderr(&webp));
+    let [png, webp] = [png, webp].map(|out| PathBuf::from(stdout(&out).trim_end()));
+    assert_eq!(webp.extension().unwrap(), "webp");
+    let [png, webp] = [png, webp].map(|path| image::open(path).unwrap().into_rgba8());
+    assert_eq!(webp.dimensions(), (320, 200));
+    assert!(webp == png, "the pixels differ");
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn invalid_arguments_fail_before_any_capture() {
     let bus = PrivateBus::start();
     let portal_dir = tempfile::tempdir().unwrap();

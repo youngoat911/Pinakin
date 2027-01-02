@@ -43,7 +43,7 @@ pub fn kind_of(path: &Path) -> Option<CaptureKind> {
         return None;
     }
     match path.extension()?.to_str()? {
-        "png" | "jpg" => Some(CaptureKind::Screenshot),
+        "png" | "jpg" | "webp" => Some(CaptureKind::Screenshot),
         "mp4" => Some(CaptureKind::Recording),
         _ => None,
     }
@@ -129,6 +129,7 @@ mod tests {
 
     #[test]
     fn kinds_come_from_prefix_and_extension() {
+        assert_eq!(kind_of(Path::new("/a/pinakin-x.webp")), Some(CaptureKind::Screenshot));
         assert_eq!(kind_of(Path::new("/a/pinakin-x.png")), Some(CaptureKind::Screenshot));
         assert_eq!(kind_of(Path::new("/a/pinakin-x.jpg")), Some(CaptureKind::Screenshot));
         assert_eq!(kind_of(Path::new("/a/pinakin-x.mp4")), Some(CaptureKind::Recording));
@@ -164,6 +165,14 @@ mod tests {
         let shots_only = list(&[&shots, &videos], Some(CaptureKind::Screenshot), 1).unwrap();
         assert_eq!(shots_only.len(), 1);
         assert_eq!(shots_only[0].id, "pinakin-b");
+    }
+
+    #[test]
+    fn a_webp_is_listed_with_its_size() {
+        let tmp = tempfile::tempdir().unwrap();
+        image::RgbImage::new(4, 3).save(tmp.path().join("pinakin-a.webp")).unwrap();
+        let listed = list(&[tmp.path()], Some(CaptureKind::Screenshot), 10).unwrap();
+        assert_eq!((listed.len(), listed[0].width, listed[0].height), (1, Some(4), Some(3)));
     }
 
     #[test]

@@ -141,7 +141,7 @@ export function mount(root, params) {
         fill(previewHost, switchEl({ checked: s.preview, label: 'Show a preview after a capture', onChange: (on) => save('preview', on) }));
         fill(formatHost, select({
           key: 'format', label: 'Screenshot format', value: s.screenshot_format,
-          options: [{ value: 'png', label: 'PNG' }, { value: 'jpeg', label: 'JPEG' }],
+          options: [{ value: 'png', label: 'PNG' }, { value: 'jpeg', label: 'JPEG' }, { value: 'webp', label: 'WebP' }],
           onChange: (v, sel) => save('screenshot_format', v).catch(() => { sel.value = state.settings.screenshot_format; }),
         }));
         fill(fpsHost, select({

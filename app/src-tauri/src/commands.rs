@@ -305,9 +305,7 @@ pub async fn save_drawing(
     let (file, img) = drawn(&app, path, ink, crop).await?;
     blocking(move || {
         let dir = file.parent().ok_or_else(|| UiError::invalid("the screenshot has no folder"))?;
-        let jpeg = file.extension().is_some_and(|e| e == ImageFormat::Jpeg.extension());
-        let format = if jpeg { ImageFormat::Jpeg } else { ImageFormat::Png };
-        Ok(screenshot::save_image(&img, dir, format)?)
+        Ok(screenshot::save_image(&img, dir, ImageFormat::of(&file).unwrap_or_default())?)
     })
     .await
 }

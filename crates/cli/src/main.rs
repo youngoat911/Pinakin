@@ -88,7 +88,7 @@ struct ShotArgs {
     region: Option<Rect>,
 
     /// Image format (default from config, else png).
-    #[arg(long, value_name = "png|jpeg")]
+    #[arg(long, value_name = "png|jpeg|webp")]
     format: Option<ImageFormat>,
 
     /// Output folder (default from config, else $XDG_PICTURES_DIR/Pinakin).

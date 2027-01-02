@@ -84,6 +84,13 @@ Each edge of the crop goes to the nearest pixel, so it reaches at most half a pi
 ### D22. JPEG output
 JPEGs are saved at quality 90, with the `.jpg` extension, and any alpha channel is dropped. `--format` accepts `png`, `jpeg` or `jpg`. In the config, `screenshot_format` takes `png` or `jpeg`, with `jpg` as an alias.
 
+### D137. WebP output is lossless
+The `image` crate writes only lossless WebP, so a `.webp` has exactly the pixels of the PNG, and there is no quality to choose. On made-up 2560×1600 screens it was 20 to 90 percent smaller than our own PNG and took 16 to 30 ms instead of 2 to 24.
+- WebP can't be larger than 16384 pixels on a side. A wider desktop fails with `image_error`, which says to use PNG, rather than saving something else than was asked for.
+- The encoder takes 8 bits per channel, so an image with 16 loses the lower ones. Screenshots normally have 8.
+- Agents get a small enough WebP file as it is, like a PNG. A larger one is scaled and sent as PNG or JPEG, as before.
+- The app decodes a screenshot itself before it copies it to the clipboard. GTK needs an extra package for WebP, and many systems don't have it.
+
 ### D23. A relative `--dir` is resolved by the CLI
 The daemon's working directory isn't the caller's, so the CLI makes `--dir` absolute before sending the request. The daemon rejects any relative `dir` with `invalid_request`.
 

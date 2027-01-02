@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use chrono::Local;
 use image::codecs::jpeg::JpegEncoder;
+use image::codecs::webp::WebPEncoder;
 use image::{DynamicImage, ImageDecoder};
 use serde::{Deserialize, Serialize};
 
@@ -19,6 +20,8 @@ use crate::paths;
 
 const PNG_MAGIC: &[u8; 8] = b"\x89PNG\r\n\x1a\n";
 const JPEG_QUALITY: u8 = 90;
+/// Longest side that the WebP format allows, in pixels.
+const WEBP_MAX_SIDE: u32 = 16_384;
 
 /// Portal timeout used by the daemon (R8).
 pub const PORTAL_TIMEOUT: Duration = Duration::from_secs(30);
@@ -237,6 +240,19 @@ fn encode(img: &DynamicImage, format: ImageFormat, out: &mut BufWriter<File>) ->
             let rgb = img.to_rgb8();
             JpegEncoder::new_with_quality(out, JPEG_QUALITY).encode_image(&rgb)
         }
+        ImageFormat::Webp if img.width().max(img.height()) > WEBP_MAX_SIDE => {
+            return Err(Error::Image(format!(
+                "a WebP image can be at most {WEBP_MAX_SIDE} pixels wide and high, and this one is {}x{}; \
+                 save it as png",
+                img.width(),
+                img.height()
+            )));
+        }
+        // It takes 8 bits per channel only.
+        ImageFormat::Webp if img.color().has_alpha() => {
+            img.to_rgba8().write_with_encoder(WebPEncoder::new_lossless(out))
+        }
+        ImageFormat::Webp => img.to_rgb8().write_with_encoder(WebPEncoder::new_lossless(out)),
     };
     result.map_err(|e| Error::Image(format!("encoding {format:?}: {e}")))
 }
@@ -433,6 +449,48 @@ mod tests {
         assert_eq!(img.dimensions(), (20, 15));
         assert_eq!(img.to_rgb8().get_pixel(0, 0), &Rgb([10, 5, 0]));
         assert_eq!(img.to_rgb8().get_pixel(19, 14), &Rgb([29, 19, 0]));
+    }
+
+    #[test]
+    fn webp_output_has_exactly_the_pixels_of_the_png() {
+        let tmp = tempfile::tempdir().unwrap();
+        let source = tmp.path().join("shot.png");
+        let see_through = image::RgbaImage::from_fn(64, 32, |x, y| {
+            image::Rgba([(x * 4) as u8, (y * 8) as u8, (x * y) as u8, 255 - (x * 2) as u8])
+        });
+        for (original, crop) in [
+            (DynamicImage::ImageRgba8(see_through.clone()), None),
+            (
+                DynamicImage::ImageRgb8(DynamicImage::ImageRgba8(see_through).into_rgb8()),
+                Some((8, 4, 32, 16)),
+            ),
+        ] {
+            original.save(&source).unwrap();
+            let (x, y, w, h) = crop.unwrap_or((0, 0, 64, 32));
+            let px = PixelRect { x, y, width: w, height: h };
+            let cap = save_area(&source, tmp.path(), ImageFormat::Webp, px).unwrap();
+
+            assert_eq!(cap.path.extension().unwrap(), "webp");
+            assert_eq!((cap.width, cap.height, cap.format), (w, h, ImageFormat::Webp));
+            assert_eq!(&std::fs::read(&cap.path).unwrap()[8..12], b"WEBP");
+            let saved = image::open(&cap.path).unwrap();
+            assert_eq!(saved.color(), original.color());
+            assert_eq!(saved.as_bytes(), original.crop_imm(x, y, w, h).as_bytes());
+        }
+    }
+
+    #[test]
+    fn an_image_that_webp_cannot_hold_is_refused() {
+        let tmp = tempfile::tempdir().unwrap();
+        for (width, ok) in [(WEBP_MAX_SIDE, true), (WEBP_MAX_SIDE + 1, false)] {
+            let out = tmp.path().join(width.to_string());
+            let img = DynamicImage::ImageRgb8(image::RgbImage::new(width, 1));
+            match save_image(&img, &out, ImageFormat::Webp) {
+                Ok(_) => assert!(ok, "{width}"),
+                Err(e) => assert!(!ok && e.code() == "image_error" && e.to_string().contains("png"), "{e}"),
+            }
+            assert_eq!(std::fs::read_dir(&out).unwrap().count(), usize::from(ok), "nothing is left behind");
+        }
     }
 
     #[test]

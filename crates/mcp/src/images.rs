@@ -39,11 +39,12 @@ fn mime_of(format: ImageFormat) -> Option<&'static str> {
     match format {
         ImageFormat::Png => Some("image/png"),
         ImageFormat::Jpeg => Some("image/jpeg"),
+        ImageFormat::WebP => Some("image/webp"),
         _ => None,
     }
 }
 
-/// Prepares the image in `bytes` (PNG or JPEG) for an agent, in at most
+/// Prepares the image in `bytes` (PNG, JPEG or WebP) for an agent, in at most
 /// `budget` bytes (unless even the smallest JPEG it tries is larger).
 pub fn prepare(bytes: Vec<u8>, budget: usize) -> Result<Prepared, String> {
     let encode = |b: &[u8]| base64::engine::general_purpose::STANDARD.encode(b);
@@ -146,6 +147,22 @@ mod tests {
         assert_eq!(budget(2), MAX_BYTES);
         assert_eq!(budget(5), MAX_RESULT_BYTES / 5);
         assert!(budget(20) * 20 <= MAX_RESULT_BYTES);
+    }
+
+    #[test]
+    fn a_webp_is_sent_as_it_is_or_scaled_like_a_png() {
+        let webp = |w, h| {
+            let mut out = Vec::new();
+            let img = image::load_from_memory(&png(w, h, false)).unwrap();
+            img.write_to(&mut Cursor::new(&mut out), ImageFormat::WebP).unwrap();
+            out
+        };
+        let small = webp(640, 400);
+        let sent = prepare(small.clone(), MAX_BYTES).unwrap();
+        assert_eq!((sent.mime, decode(&sent)), ("image/webp", small));
+
+        let sent = prepare(webp(3840, 2160), MAX_BYTES).unwrap();
+        assert_eq!((sent.mime, sent.width, sent.height), ("image/png", 1920, 1080));
     }
 
     #[test]
