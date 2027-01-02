@@ -95,6 +95,8 @@ It starts from the requests in `fuzz/corpus/request/`; a new command needs one t
 
 ## How the code is organized
 
+New here? Start with [architecture.md](architecture.md) for how the CLI, daemon, MCP server, app and core fit together.
+
 ```
 crates/core     capture, portals, encoding, paths (Linux-only parts are cfg-gated; Windows parts in src/windows/, stubs in src/unsupported/)
 crates/daemon   state, IPC server (transport.rs: socket or Windows named pipe), consent, audit log
