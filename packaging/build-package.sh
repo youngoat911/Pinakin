@@ -13,7 +13,8 @@
 # SOURCEDIR holds pinakin-VERSION.tar.gz and, for arch, the PKGBUILD with
 # its sum, as make-source.sh writes them. Without it, the script makes them
 # from the working tree, uncommitted changes included. Each package is
-# built on the release it is for, and its file name names that release.
+# built on the release and the architecture it is for, and its file name
+# names both.
 #
 # GStreamer and the encoders are never bundled; the packages depend on the
 # distro's own. Where the distro's Rust is older than the app needs (1.92),

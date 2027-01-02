@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use pinakin_core::geometry::resolve_target;
 use pinakin_core::screenshot::PORTAL_TIMEOUT;
 use pinakin_core::{Config, Desktop, Display, ShotOptions, Target, take_screenshot};
-use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::sync::Mutex;
 
 use crate::approval::Approvals;
@@ -25,15 +25,15 @@ use crate::recording::{Recordings, VideoSource};
 use crate::transport::{self, Listener, ServerStream};
 use crate::{consent, library, select};
 
-/// Source of the monitor layout. Real daemons ask Wayland; tests use a fixed list.
+/// Source of the monitor layout. Real daemons ask the system; tests use a fixed list.
 pub trait DisplaySource: Send + Sync + 'static {
     fn displays(&self) -> pinakin_core::Result<Vec<Display>>;
 }
 
-/// Reads the layout from the Wayland compositor on every call.
-pub struct WaylandDisplays;
+/// Reads the layout on every call, from the Wayland compositor or from Windows.
+pub struct SystemDisplays;
 
-impl DisplaySource for WaylandDisplays {
+impl DisplaySource for SystemDisplays {
     fn displays(&self) -> pinakin_core::Result<Vec<Display>> {
         pinakin_core::displays::query()
     }
@@ -102,7 +102,7 @@ impl Options {
             // Recording is Linux-only for now (D113), so nothing opens a picker.
             #[cfg(not(target_os = "linux"))]
             picker_timeout: PORTAL_TIMEOUT,
-            displays: Arc::new(WaylandDisplays),
+            displays: Arc::new(SystemDisplays),
             video_source: VideoSource::PipeWire,
             #[cfg(target_os = "linux")]
             restore_tokens: pinakin_core::screencast::TokenStore::default_path(),
@@ -243,18 +243,23 @@ impl Daemon {
     }
 }
 
+/// Reads one request, a JSON line of up to [`MAX_REQUEST_BYTES`]. The inner
+/// error is the answer to a line that isn't one. Everything a client sends
+/// goes through here first, so this is what `fuzz/` feeds with random bytes.
+pub async fn read_request(stream: impl AsyncRead + Unpin) -> io::Result<Result<Envelope, ErrorReply>> {
+    let mut line = String::new();
+    BufReader::new(stream.take(MAX_REQUEST_BYTES)).read_line(&mut line).await?;
+    if !line.ends_with('\n') {
+        return Ok(Err(ErrorReply::new("invalid_request", "request must be one JSON line under 64 KiB")));
+    }
+    Ok(serde_json::from_str(&line).map_err(|e| ErrorReply::new("invalid_request", e.to_string())))
+}
+
 async fn serve(stream: ServerStream, state: &State) {
     let (read, mut write) = tokio::io::split(stream);
-    let mut line = String::new();
-    let mut reader = BufReader::new(read.take(MAX_REQUEST_BYTES));
-    let response = match reader.read_line(&mut line).await {
-        Ok(_) if !line.ends_with('\n') => {
-            Response::Error(ErrorReply::new("invalid_request", "request must be one JSON line under 64 KiB"))
-        }
-        Ok(_) => match serde_json::from_str::<Envelope>(&line) {
-            Ok(envelope) => handle(envelope, state).await,
-            Err(e) => Response::Error(ErrorReply::new("invalid_request", e.to_string())),
-        },
+    let response = match read_request(read).await {
+        Ok(Ok(envelope)) => handle(envelope, state).await,
+        Ok(Err(refused)) => Response::Error(refused),
         Err(e) => {
             tracing::debug!(error = %e, "reading request failed");
             return;

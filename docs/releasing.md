@@ -30,6 +30,9 @@ The files in each release:
 | `PKGBUILD` | Arch's build file, with the tarball's sha256; the AUR gets this one |
 | `SHA256SUMS` | the sha256 of every other file |
 
+Every package but Arch's also comes for arm64 (D128). Its name has `aarch64`
+instead of `x86_64`, or `arm64` instead of `amd64` for a .deb.
+
 ## Choosing the version
 
 Versions are `MAJOR.MINOR.PATCH`, and the tag is the version with a `v` in
@@ -87,7 +90,8 @@ changed, update the list in five places: the matrix in
 `.github/workflows/packages.yml`, the list at the top of
 `packaging/release/assemble.sh`, the table in [install.md](install.md),
 the install commands in the README, and the website's distro picker in
-`website/lib/distros.ts`. The same goes for a new Ubuntu LTS or Debian
+`website/lib/distros.ts`. The first two have a line for x86_64 and one
+for arm64. The same goes for a new Ubuntu LTS or Debian
 stable.
 
 ## 2. Check
@@ -161,7 +165,7 @@ gh attestation verify pinakin-0.1.0.tar.gz --repo youngoat911/pinakin \
   --signer-workflow youngoat911/pinakin/.github/workflows/release.yml
 ```
 
-- There are 11 files: 8 packages, the tarball, the PKGBUILD and
+- There are 18 files: 15 packages, the tarball, the PKGBUILD and
   `SHA256SUMS`.
 - Every sum is OK, and the attestation verifies.
 - Install your distro's package and run the session checks, if you didn't

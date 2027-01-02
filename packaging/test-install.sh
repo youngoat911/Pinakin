@@ -73,7 +73,8 @@ if [ "$licenses" -gt 0 ]; then pass "licence files"; else fail "no licence files
 
 say "GStreamer elements"
 for e in pipewiresrc glupload glcolorconvert gldownload queue capsfilter videoconvert videocrop videorate \
-  videotestsrc h264parse mp4mux filesink filesrc decodebin qtdemux appsink fakesink; do
+  videotestsrc h264parse mp4mux filesink filesrc decodebin qtdemux appsink fakesink \
+  pulsesrc audioconvert audiorate audioresample opusenc; do
   if gst-inspect-1.0 "$e" >/dev/null 2>&1; then pass "$e"; else fail "$e is missing"; fi
 done
 

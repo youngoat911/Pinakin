@@ -1,0 +1,7 @@
+/target
+/artifacts
+/coverage
+/Cargo.lock
+# What the fuzzer finds. The seeds are ours.
+/corpus/request/*
+!/corpus/request/seed-*

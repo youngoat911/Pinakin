@@ -30,8 +30,9 @@ depends=(
   'libsoup3'
   'hicolor-icon-theme'
   'gstreamer'
-  'gst-plugins-base-libs'  # videoconvert, videorate, GL upload and convert
-  'gst-plugins-good'       # mp4mux, videocrop
+  'gst-plugins-base-libs'  # videoconvert, videorate, GL upload and convert, audioconvert
+  'gst-plugins-base'       # opusenc, for recording sound
+  'gst-plugins-good'       # mp4mux, videocrop, pulsesrc
   'gst-plugins-bad'        # h264parse, openh264enc and openh264dec
   'gst-plugins-ugly'       # x264enc
   'gst-plugin-pipewire'

@@ -24,6 +24,9 @@ pub enum ClientError {
     Unavailable(Duration),
     #[error("could not start the daemon: {0}")]
     Spawn(#[source] io::Error),
+    /// On Windows, another user may be serving the daemon's pipe (D146).
+    #[error("{0}, so Pinakin sent nothing; end that process or restart Windows, then try again")]
+    Untrusted(String),
     #[error("talking to the daemon failed: {0}")]
     Io(#[from] io::Error),
     #[error("invalid reply from the daemon: {0}")]
@@ -37,6 +40,7 @@ impl ClientError {
             ClientError::NotRunning | ClientError::Unavailable(_) | ClientError::Spawn(_) => {
                 "daemon_unavailable"
             }
+            ClientError::Untrusted(_) => "daemon_untrusted",
             ClientError::Io(_) | ClientError::Protocol(_) => "daemon_protocol",
         }
     }
@@ -143,15 +147,23 @@ pub fn systemd_can_serve(
 }
 
 async fn connect(socket: &Path) -> Result<ClientStream, ClientError> {
-    transport::connect(socket)
-        .await
-        .map_err(|e| if transport::is_not_running(&e) { ClientError::NotRunning } else { ClientError::Io(e) })
+    transport::connect(socket).await.map_err(|e| match e {
+        ClientError::Io(e) if transport::is_not_running(&e) => ClientError::NotRunning,
+        e => e,
+    })
 }
 
 async fn exchange(mut stream: ClientStream, request: &impl Serialize) -> Result<Response, ClientError> {
     let mut line = serde_json::to_vec(request).map_err(|e| ClientError::Protocol(e.to_string()))?;
     line.push(b'\n');
-    stream.write_all(&line).await?;
+    // The newline is the last byte, and the daemon acts on nothing without it.
+    // So if its end is gone before all of this is written, no daemon did
+    // anything, and a new one can have the request. Once all is written, a
+    // daemon may have acted on it: an error after that stays an error, so that
+    // nothing is done twice.
+    if let Err(e) = stream.write_all(&line).await {
+        return Err(if transport::is_gone(&e) { ClientError::NotRunning } else { e.into() });
+    }
 
     let mut reply = String::new();
     BufReader::new(stream).read_line(&mut reply).await?;
@@ -176,28 +188,20 @@ pub async fn call_or_start(
     spawn: impl FnOnce() -> io::Result<()>,
     wait: Duration,
 ) -> Result<Response, ClientError> {
-    let stream = match connect(socket).await {
-        Ok(stream) => stream,
-        Err(ClientError::NotRunning) => {
-            tracing::debug!("daemon not running; starting it");
-            spawn().map_err(ClientError::Spawn)?;
-            wait_for_socket(socket, wait).await?
-        }
-        Err(e) => return Err(e),
-    };
-    exchange(stream, request).await
-}
-
-async fn wait_for_socket(socket: &Path, wait: Duration) -> Result<ClientStream, ClientError> {
+    match call(socket, request).await {
+        Err(ClientError::NotRunning) => {}
+        result => return result,
+    }
+    tracing::debug!("daemon not running; starting it");
+    spawn().map_err(ClientError::Spawn)?;
     let deadline = Instant::now() + wait;
     loop {
-        match connect(socket).await {
-            Ok(stream) => return Ok(stream),
+        match call(socket, request).await {
             Err(ClientError::NotRunning) if Instant::now() < deadline => {
                 tokio::time::sleep(POLL_INTERVAL).await;
             }
             Err(ClientError::NotRunning) => return Err(ClientError::Unavailable(wait)),
-            Err(e) => return Err(e),
+            result => return result,
         }
     }
 }

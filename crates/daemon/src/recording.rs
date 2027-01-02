@@ -9,9 +9,11 @@ use std::time::Instant;
 #[cfg(target_os = "linux")]
 use chrono::Local;
 #[cfg(target_os = "linux")]
+use pinakin_core::config::RecordAudio;
+#[cfg(target_os = "linux")]
 use pinakin_core::geometry::Crop;
 #[cfg(target_os = "linux")]
-use pinakin_core::recorder::{RecordOptions, Recorder, Source};
+use pinakin_core::recorder::{self, AudioSource, RecordOptions, Recorder, Source};
 #[cfg(target_os = "linux")]
 use pinakin_core::screencast::{self, ANY_DISPLAY, Timeouts, TokenStore};
 #[cfg(target_os = "linux")]
@@ -19,6 +21,8 @@ use pinakin_core::{Config, Rect, paths};
 use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
 
+#[cfg(target_os = "linux")]
+use crate::protocol::ClientKind;
 use crate::protocol::{ActiveRecording, Activity, Client, ErrorReply, RecordArgs, SavedRecording, StopArgs};
 #[cfg(target_os = "linux")]
 use crate::protocol::{ActivityKind, describe_target};
@@ -41,6 +45,7 @@ struct Info {
     id: String,
     path: PathBuf,
     fps: u32,
+    audio: bool,
     started: Instant,
     /// For the indicator.
     activity: Activity,
@@ -149,6 +154,7 @@ impl Recordings {
                 id: i.id.clone(),
                 path: i.path.clone(),
                 fps: i.fps,
+                audio: i.audio,
                 elapsed_secs: i.started.elapsed().as_secs_f64(),
             })
             .collect()
@@ -182,6 +188,19 @@ impl Recordings {
         let config = Config::load(&state.opts.config_path)?;
         let fps = args.fps.unwrap_or(config.recording.fps);
         let dir = args.dir.clone().unwrap_or(config.output.video_dir);
+        // No dialog asks about sound, so an agent's recording never has it
+        // (D149).
+        let sound = match client.kind {
+            ClientKind::Agent => RecordAudio::Off,
+            ClientKind::User => args.audio.unwrap_or(config.recording.audio),
+        };
+        let audio = match sound {
+            RecordAudio::Off => None,
+            RecordAudio::System => Some(match state.opts.video_source {
+                VideoSource::PipeWire => AudioSource::System,
+                VideoSource::TestPattern { .. } => AudioSource::TestTone,
+            }),
+        };
         let plan = plan(&args, state).await?;
 
         let mut slot = self.slot.lock().await;
@@ -199,6 +218,13 @@ impl Recordings {
                 Ok(Err(e)) => tracing::warn!(code = %e.code, "earlier recording had failed"),
                 Err(e) => tracing::warn!(error = %e, "earlier recording task failed"),
             }
+        }
+
+        // Before the dialog: refuse rather than save a silent file.
+        if audio == Some(AudioSource::System) {
+            tokio::task::spawn_blocking(recorder::check_system_audio)
+                .await
+                .map_err(|e| ErrorReply::new("internal", e.to_string()))??;
         }
 
         let opts = &state.opts;
@@ -263,7 +289,7 @@ impl Recordings {
                 return Err(e.into());
             }
         };
-        let record = RecordOptions { path: path.clone(), fps, crop: plan.crop, source };
+        let record = RecordOptions { path: path.clone(), fps, crop: plan.crop, source, audio };
         let recorder = match tokio::task::spawn_blocking(move || Recorder::start(record)).await {
             Ok(Ok(r)) => r,
             Ok(Err(e)) => {
@@ -284,8 +310,15 @@ impl Recordings {
             client: client.clone(),
             target: describe_target(args.display.as_deref(), args.region.as_ref(), true),
         };
-        *self.info.lock().unwrap() =
-            Some(Info { id: id.clone(), path: path.clone(), fps, started: Instant::now(), activity });
+        let has_audio = audio.is_some();
+        *self.info.lock().unwrap() = Some(Info {
+            id: id.clone(),
+            path: path.clone(),
+            fps,
+            audio: has_audio,
+            started: Instant::now(),
+            activity,
+        });
 
         let (stop_tx, stop_rx) = oneshot::channel::<()>();
         let info = self.info.clone();
@@ -308,12 +341,14 @@ impl Recordings {
                     path: f.path,
                     duration_secs: f.duration_secs,
                     size_bytes: f.size_bytes,
+                    audio: f.audio,
+                    warning: f.warning,
                 })
                 .map_err(ErrorReply::from)
         });
         *slot = Some(Active { id: id.clone(), stop: Some(stop_tx), task });
 
-        Ok(ActiveRecording { id, path, fps, elapsed_secs: 0.0 })
+        Ok(ActiveRecording { id, path, fps, elapsed_secs: 0.0, audio: has_audio })
     }
 
     pub(crate) async fn stop(&self, args: StopArgs) -> Result<SavedRecording, ErrorReply> {

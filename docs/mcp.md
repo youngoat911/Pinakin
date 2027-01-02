@@ -52,6 +52,9 @@ client's own documentation.
   don't replace private mode, scope or approval.
 - Agents must pass a `display` or `region`, unless you set
   `agent_full_display = true`. A good first call is `list_displays`.
+- On Windows the displays are called `DISPLAY1`, `DISPLAY2` and so on.
+  Windows may number them differently later, so call `list_displays` again
+  instead of keeping a name.
 - Images sent to the agent are scaled to at most 1920 px on the longer
   edge. The saved files keep their full size.
 - `extract_frames` only reads recordings in Pinakin's video folder: the `pinakin-*.mp4` files that `list_captures` lists. Other videos there are refused.
@@ -129,6 +132,7 @@ one:
 | `portal_denied` / `portal_cancelled` | The share dialog was refused or closed | Try again and pick a screen |
 | `encoder_unavailable` | No H.264 encoder works | Install the package the message names |
 | `daemon_unavailable` | The daemon didn't start within 5 s | Run `pinakin daemon --verbose` to see why |
+| `daemon_untrusted` | On Windows: another user serves the daemon's pipe, or Pinakin couldn't check who does. It sent nothing | End the process the message names, or restart Windows, then try again |
 | `unsupported_platform` | Capture isn't available on this system yet: only Linux with Wayland | See [#15](https://github.com/youngoat911/pinakin/issues/15) |
 
 ## Checking it end to end

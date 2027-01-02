@@ -42,6 +42,28 @@ impl std::str::FromStr for ImageFormat {
     }
 }
 
+/// What sound a recording gets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RecordAudio {
+    #[default]
+    Off,
+    /// What the computer plays.
+    System,
+}
+
+impl std::str::FromStr for RecordAudio {
+    type Err = String;
+
+    fn from_str(s: &str) -> std::result::Result<Self, String> {
+        match s {
+            "off" => Ok(RecordAudio::Off),
+            "system" => Ok(RecordAudio::System),
+            other => Err(format!("unknown audio source {other:?}; use off or system")),
+        }
+    }
+}
+
 /// Agent approval policy (5.4, R3).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -91,11 +113,14 @@ impl Default for Output {
 pub struct Recording {
     #[serde(deserialize_with = "de_fps")]
     pub fps: u32,
+    /// Off unless the user turns it on; recordings an agent starts never
+    /// have sound.
+    pub audio: RecordAudio,
 }
 
 impl Default for Recording {
     fn default() -> Self {
-        Recording { fps: 30 }
+        Recording { fps: 30, audio: RecordAudio::Off }
     }
 }
 
@@ -173,15 +198,44 @@ fn de_fps<'de, D: Deserializer<'de>>(d: D) -> std::result::Result<u32, D::Error>
     check_fps(u32::deserialize(d)?).map_err(serde::de::Error::custom)
 }
 
+/// The line and column of byte `offset` in `text`, both counted from 1. The
+/// column counts characters, as editors do, not bytes. The `\r` of a Windows
+/// line end is no column.
+fn line_and_column(text: &str, offset: usize) -> (usize, usize) {
+    let (mut line, mut column) = (1, 1);
+    for (_, c) in text.char_indices().take_while(|(i, _)| *i < offset) {
+        if c == '\n' {
+            line += 1;
+            column = 1;
+        } else if c != '\r' {
+            column += 1;
+        }
+    }
+    (line, column)
+}
+
 impl Config {
     /// Default location: `$XDG_CONFIG_HOME/pinakin/config.toml`.
     pub fn default_path() -> Option<PathBuf> {
         dirs::config_dir().map(|d| d.join("pinakin").join("config.toml"))
     }
 
+    /// Reads `text`, the contents of `path`. An error says which line and
+    /// column to look at.
     pub fn parse(text: &str, path: &Path) -> Result<Config> {
-        toml::from_str(text)
-            .map_err(|e| Error::ConfigInvalid { path: path.to_owned(), message: e.message().to_owned() })
+        // Notepad and PowerShell may put a byte order mark first. Editors don't
+        // show it, so it is no column either.
+        let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+        toml::from_str(text).map_err(|e: toml::de::Error| {
+            let message = match e.span() {
+                Some(span) => {
+                    let (line, column) = line_and_column(text, span.start);
+                    format!("line {line}, column {column}: {}", e.message())
+                }
+                None => e.message().to_owned(),
+            };
+            Error::ConfigInvalid { path: path.to_owned(), message }
+        })
     }
 
     /// Loads `path`. A missing file gives the defaults.
@@ -209,6 +263,7 @@ mod tests {
         assert_eq!(c.output.screenshot_format, ImageFormat::Png);
         assert!(c.output.preview);
         assert_eq!(c.recording.fps, 30);
+        assert_eq!(c.recording.audio, RecordAudio::Off);
         assert_eq!(c.privacy.agent_approval, AgentApproval::AskOnce);
         assert_eq!(c.privacy.audit_log_days, 30);
         assert!(!c.privacy.private_mode);
@@ -253,6 +308,7 @@ screenshot_format = "jpg"
 preview = false
 [recording]
 fps = 60
+audio = "system"
 [privacy]
 private_mode = true
 agent_approval = "always"
@@ -265,6 +321,7 @@ audit_log_days = 7
         assert_eq!(c.output.screenshot_format, ImageFormat::Jpeg);
         assert!(!c.output.preview);
         assert_eq!(c.recording.fps, 60);
+        assert_eq!(c.recording.audio, RecordAudio::System);
         assert!(c.privacy.private_mode);
         assert_eq!(c.privacy.agent_approval, AgentApproval::Always);
         assert_eq!(c.privacy.audit_log_days, 7);
@@ -279,11 +336,39 @@ audit_log_days = 7
             "[output]\nscreenshot_dir = \"relative/dir\"",
             "[recording]\nfps = 0",
             "[recording]\nfps = 121",
+            "[recording]\naudio = \"mic\"",
             "[privacy]\nagent_approval = \"sometimes\"",
             "not toml",
         ] {
             let err = parse(text).unwrap_err();
             assert_eq!(err.code(), "config_invalid", "{text}");
+        }
+    }
+
+    #[test]
+    fn errors_say_which_line_and_column() {
+        for (text, place) in [
+            // A syntax error, on the first line and on a later one.
+            ("not toml", "line 1, column 5: "),
+            ("[privacy]\n\nagent_approval = always\n", "line 3, column 18: "),
+            // A wrong type, and a value out of range.
+            ("[recording]\nfps = \"fast\"", "line 2, column 7: "),
+            ("[recording]\nfps = 0", "line 2, column 7: fps must be between 1 and 120, got 0"),
+            // Windows line ends.
+            ("[recording]\r\nfps = 0\r\n", "line 2, column 7: "),
+            ("[output]\r\nscreenshot_dir = \"~/a\r\n", "line 2, column 22: "),
+            // A byte order mark.
+            ("\u{feff}[recording\r\n", "line 1, column 11: "),
+            // The very end of the file.
+            ("[recording]\nfps =", "line 2, column 6: "),
+            // Characters, not bytes: é takes two.
+            ("# résumé\nhotkeys = { a = \"éé\", b = 5 }", "line 2, column 27: "),
+        ] {
+            let message = parse(text).unwrap_err().to_string();
+            assert!(
+                message.starts_with(&format!("invalid config file config.toml: {place}")),
+                "{text:?}: {message}"
+            );
         }
     }
 

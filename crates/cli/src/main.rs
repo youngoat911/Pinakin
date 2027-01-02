@@ -4,14 +4,15 @@ use std::process::ExitCode;
 
 use clap::builder::RangedU64ValueParser;
 use clap::{Args, Parser, Subcommand, ValueEnum};
-use pinakin_core::{ImageFormat, Rect};
+use pinakin_core::config::RecordAudio;
+use pinakin_core::{Config, ImageFormat, Rect};
 use pinakin_daemon::client::{self, ClientError, START_TIMEOUT};
 use pinakin_daemon::protocol;
 use pinakin_daemon::protocol::{
     ActivityKind, Client, ClientKind, PrivateArgs, RecordArgs, Reply, Request, Response, ScreenshotArgs,
     StopArgs,
 };
-use pinakin_daemon::server::{self, Options, Started};
+use pinakin_daemon::server::{self, Options, StartError, Started};
 
 /// Wayland screen recorder and screenshot tool.
 #[derive(Debug, Parser)]
@@ -55,6 +56,19 @@ enum Command {
     },
     /// Show whether the daemon is running.
     Status,
+    /// Show where the config file is, or check it for mistakes. Never starts the daemon.
+    Config {
+        #[command(subcommand)]
+        command: ConfigCommand,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+enum ConfigCommand {
+    /// Print where the config file is, or would be if there is none.
+    Path,
+    /// Check the config file, and say where the first mistake is.
+    Check,
 }
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
@@ -100,6 +114,11 @@ struct ToggleArgs {
     /// Output folder (default from config, else $XDG_VIDEOS_DIR/Pinakin).
     #[arg(long, value_name = "DIR", value_hint = clap::ValueHint::DirPath)]
     dir: Option<PathBuf>,
+
+    /// Record sound too: off, or system for what the computer plays (default
+    /// from config, else off).
+    #[arg(long, value_name = "SOURCE")]
+    audio: Option<RecordAudio>,
 }
 
 fn parse_fps(s: &str) -> Result<u32, String> {
@@ -155,6 +174,7 @@ async fn main() -> ExitCode {
             list(protocol::ListArgs { limit: Some(limit), kind }, cli.verbose).await
         }
         Command::Status => status().await,
+        Command::Config { command } => config(command),
     }
 }
 
@@ -224,6 +244,7 @@ async fn toggle(args: ToggleArgs, verbose: bool) -> ExitCode {
                 region: args.region,
                 fps: args.fps,
                 dir,
+                audio: args.audio,
             })
             .by(me());
             match client::call_or_start(&socket, &start, || spawn_daemon(verbose), START_TIMEOUT).await {
@@ -246,6 +267,9 @@ async fn toggle(args: ToggleArgs, verbose: bool) -> ExitCode {
                 r.duration_secs,
                 r.size_bytes
             );
+            if let Some(warning) = r.warning {
+                eprintln!("pinakin: warning: {warning}");
+            }
             ExitCode::SUCCESS
         }
         Ok(Response::Ok(other)) => fail("daemon_protocol", format!("unexpected reply {other:?}")),
@@ -380,7 +404,13 @@ async fn status() -> ExitCode {
                 [] => println!("recording: none"),
                 recordings => {
                     for r in recordings {
-                        println!("recording: {} ({:.0} s, {} fps)", r.path.display(), r.elapsed_secs, r.fps);
+                        let sound = if r.audio { ", with system audio" } else { "" };
+                        println!(
+                            "recording: {} ({:.0} s, {} fps{sound})",
+                            r.path.display(),
+                            r.elapsed_secs,
+                            r.fps
+                        );
                     }
                 }
             }
@@ -394,6 +424,21 @@ async fn status() -> ExitCode {
         }
         Err(e) => fail(e.code(), e),
     }
+}
+
+fn config(command: ConfigCommand) -> ExitCode {
+    let Some(path) = Config::default_path() else {
+        return fail("io", StartError::NoConfigDir);
+    };
+    match command {
+        ConfigCommand::Path => println!("{}", path.display()),
+        ConfigCommand::Check => match Config::load(&path) {
+            Ok(_) if path.exists() => println!("ok"),
+            Ok(_) => println!("ok (no config file, so the defaults apply)"),
+            Err(e) => return fail(e.code(), e),
+        },
+    }
+    ExitCode::SUCCESS
 }
 
 async fn daemon() -> ExitCode {
@@ -437,5 +482,54 @@ async fn shutdown_signal() {
         _ = brk.recv() => {}
         _ = close.recv() => {}
         _ = shutdown.recv() => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use clap::CommandFactory;
+    use clap::error::ErrorKind;
+
+    use super::*;
+
+    fn error_kind(args: &[&str]) -> ErrorKind {
+        Cli::try_parse_from(args).unwrap_err().kind()
+    }
+
+    #[test]
+    fn command_definition_is_consistent() {
+        Cli::command().debug_assert();
+    }
+
+    #[test]
+    fn region_is_parsed() {
+        let cli = Cli::try_parse_from(["pinakin", "shot", "--region", "0,0,100,100"]).unwrap();
+        let Command::Shot(args) = cli.command else {
+            panic!("expected shot");
+        };
+        assert_eq!(args.region, Some(Rect { x: 0, y: 0, width: 100, height: 100 }));
+    }
+
+    #[test]
+    fn region_with_three_values_is_refused() {
+        assert_eq!(error_kind(&["pinakin", "shot", "--region", "1,2,3"]), ErrorKind::ValueValidation);
+    }
+
+    #[test]
+    fn fps_out_of_range_is_refused() {
+        for fps in ["0", "121"] {
+            assert_eq!(error_kind(&["pinakin", "toggle", "--fps", fps]), ErrorKind::ValueValidation);
+        }
+    }
+
+    #[test]
+    fn unknown_private_state_is_refused() {
+        assert_eq!(error_kind(&["pinakin", "private", "maybe"]), ErrorKind::InvalidValue);
+    }
+
+    #[test]
+    fn display_and_region_conflict() {
+        let args = ["pinakin", "shot", "--display", "eDP-1", "--region", "0,0,100,100"];
+        assert_eq!(error_kind(&args), ErrorKind::ArgumentConflict);
     }
 }

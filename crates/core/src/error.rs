@@ -48,6 +48,9 @@ pub enum Error {
     #[error("no usable H.264 encoder: {0}")]
     EncoderUnavailable(String),
 
+    #[error("cannot record system audio: {0}")]
+    AudioUnavailable(String),
+
     #[error("recording failed: {0}")]
     RecordingFailed(String),
 
@@ -87,6 +90,7 @@ impl Error {
             Error::Image(_) => "image_error",
             Error::NoOutputDir => "no_output_dir",
             Error::EncoderUnavailable(_) => "encoder_unavailable",
+            Error::AudioUnavailable(_) => "audio_unavailable",
             Error::RecordingFailed(_) => "recording_failed",
             Error::Media(_) => "media_error",
             Error::InvalidTimestamp(_) => "invalid_timestamp",

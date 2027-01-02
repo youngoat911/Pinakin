@@ -42,12 +42,14 @@ jobs:
   package:
     name: ${{ matrix.name }}
     needs: source
-    runs-on: ubuntu-24.04
+    runs-on: ${{ matrix.runner || 'ubuntu-24.04' }}
     strategy:
       fail-fast: false
       # One package for each release, built and installed there. Fedora:
       # every release Bodhi lists as current (docs/releasing.md).
-      # packaging/release/assemble.sh has the same list.
+      # packaging/release/assemble.sh has the same list. The arm64 jobs run
+      # on an arm64 machine, where docker takes each image's arm64 variant;
+      # Arch's image has none (D128).
       matrix:
         include:
           - { name: fedora-44, image: "fedora:44", kind: rpm }
@@ -58,6 +60,13 @@ jobs:
           - { name: debian-13, image: "debian:trixie", kind: deb }
           - { name: ubuntu-24.04, image: "ubuntu:24.04", kind: deb }
           - { name: ubuntu-26.04, image: "ubuntu:26.04", kind: deb }
+          - { name: fedora-44-arm64, image: "fedora:44", kind: rpm, runner: ubuntu-24.04-arm }
+          - { name: fedora-45-arm64, image: "fedora:45", kind: rpm, runner: ubuntu-24.04-arm }
+          - { name: opensuse-tumbleweed-arm64, image: "registry.opensuse.org/opensuse/tumbleweed:latest", kind: rpm, runner: ubuntu-24.04-arm }
+          - { name: opensuse-leap-16.0-arm64, image: "registry.opensuse.org/opensuse/leap:16.0", kind: rpm, runner: ubuntu-24.04-arm }
+          - { name: debian-13-arm64, image: "debian:trixie", kind: deb, runner: ubuntu-24.04-arm }
+          - { name: ubuntu-24.04-arm64, image: "ubuntu:24.04", kind: deb, runner: ubuntu-24.04-arm }
+          - { name: ubuntu-26.04-arm64, image: "ubuntu:26.04", kind: deb, runner: ubuntu-24.04-arm }
     steps:
       - uses: actions/checkout@v7
 

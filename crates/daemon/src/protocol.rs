@@ -10,6 +10,7 @@
 use std::path::PathBuf;
 
 use pinakin_core::captures::{CaptureInfo, CaptureKind};
+use pinakin_core::config::RecordAudio;
 use pinakin_core::{Area, Capture, Display, ImageFormat, Rect};
 use serde::{Deserialize, Serialize};
 
@@ -213,6 +214,10 @@ pub struct RecordArgs {
     pub fps: Option<u32>,
     /// Output folder, as an absolute path.
     pub dir: Option<PathBuf>,
+    /// What sound to record; `None` uses the config. An agent's recordings
+    /// never have sound.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub audio: Option<RecordAudio>,
 }
 
 /// Arguments for stopping a recording.
@@ -334,6 +339,9 @@ pub struct ActiveRecording {
     pub fps: u32,
     /// Seconds since the recording started.
     pub elapsed_secs: f64,
+    /// Whether sound is being recorded.
+    #[serde(default)]
+    pub audio: bool,
 }
 
 /// A finished recording.
@@ -343,6 +351,12 @@ pub struct SavedRecording {
     pub path: PathBuf,
     pub duration_secs: f64,
     pub size_bytes: u64,
+    /// Whether the file has sound.
+    #[serde(default)]
+    pub audio: bool,
+    /// What went wrong with the sound, if it was asked for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub warning: Option<String>,
 }
 
 /// A structured error: `code` is stable and machine-readable.
@@ -427,7 +441,7 @@ mod tests {
         assert_eq!(req, Request::RecordStart(RecordArgs::default()));
         let req: Request = serde_json::from_str(r#"{"cmd":"record_stop"}"#).unwrap();
         assert_eq!(req, Request::RecordStop(StopArgs::default()));
-        assert!(serde_json::from_str::<Request>(r#"{"cmd":"record_start","audio":true}"#).is_err());
+        assert!(serde_json::from_str::<Request>(r#"{"cmd":"record_start","microphone":true}"#).is_err());
     }
 
     #[test]
@@ -466,7 +480,7 @@ mod tests {
 
         // Fields stay strict inside the envelope.
         for bad in [
-            r#"{"cmd":"record_start","audio":true}"#,
+            r#"{"cmd":"record_start","microphone":true}"#,
             r#"{"client":{"kind":"robot","name":"x"},"cmd":"status"}"#,
             r#"{"client":{"kind":"user","name":"x","pid":1},"cmd":"status"}"#,
             r#"{"cmd":"extract_frames","path":"/a"}"#,
@@ -496,6 +510,7 @@ mod tests {
             uptime_secs: 3,
             captures_pending: 0,
             recordings: vec![ActiveRecording {
+                audio: false,
                 id: "pinakin-x".into(),
                 path: "/v/pinakin-x.mp4".into(),
                 fps: 30,

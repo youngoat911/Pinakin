@@ -8,13 +8,13 @@ Screenshots and screen recording for Linux on Wayland, written in Rust. AI agent
 
 ## Install
 
-**1. Install the package for your distro** (x86_64). Pick yours and run its command:
+**1. Install the package for your distro.** Pick yours and run its command. It picks the file for your computer: x86_64, or arm64 if `uname -m` says `aarch64`. arm64 packages start with the release after 0.2.0, and Arch has none.
 
 <details>
 <summary>Fedora 45</summary>
 
 ```sh
-sudo dnf install https://github.com/youngoat911/pinakin/releases/download/v0.2.0/pinakin-0.2.0-1.fc45.x86_64.rpm
+sudo dnf install https://github.com/youngoat911/pinakin/releases/download/v0.2.0/pinakin-0.2.0-1.fc45.$(uname -m).rpm
 ```
 </details>
 
@@ -22,7 +22,7 @@ sudo dnf install https://github.com/youngoat911/pinakin/releases/download/v0.2.0
 <summary>Fedora 44</summary>
 
 ```sh
-sudo dnf install https://github.com/youngoat911/pinakin/releases/download/v0.2.0/pinakin-0.2.0-1.fc44.x86_64.rpm
+sudo dnf install https://github.com/youngoat911/pinakin/releases/download/v0.2.0/pinakin-0.2.0-1.fc44.$(uname -m).rpm
 ```
 </details>
 
@@ -30,7 +30,7 @@ sudo dnf install https://github.com/youngoat911/pinakin/releases/download/v0.2.0
 <summary>openSUSE Tumbleweed</summary>
 
 ```sh
-sudo zypper install --allow-unsigned-rpm https://github.com/youngoat911/pinakin/releases/download/v0.2.0/pinakin-0.2.0-1.suse.tw.x86_64.rpm
+sudo zypper install --allow-unsigned-rpm https://github.com/youngoat911/pinakin/releases/download/v0.2.0/pinakin-0.2.0-1.suse.tw.$(uname -m).rpm
 ```
 </details>
 
@@ -38,12 +38,12 @@ sudo zypper install --allow-unsigned-rpm https://github.com/youngoat911/pinakin/
 <summary>openSUSE Leap 16.0</summary>
 
 ```sh
-sudo zypper install --allow-unsigned-rpm https://github.com/youngoat911/pinakin/releases/download/v0.2.0/pinakin-0.2.0-1.suse.lp160.x86_64.rpm
+sudo zypper install --allow-unsigned-rpm https://github.com/youngoat911/pinakin/releases/download/v0.2.0/pinakin-0.2.0-1.suse.lp160.$(uname -m).rpm
 ```
 </details>
 
 <details>
-<summary>Arch Linux, CachyOS, EndeavourOS</summary>
+<summary>Arch Linux, CachyOS, EndeavourOS (x86_64 only)</summary>
 
 ```sh
 curl -LO https://github.com/youngoat911/pinakin/releases/download/v0.2.0/pinakin-0.2.0-1-x86_64.archlinux.pkg.tar.zst && sudo pacman -U ./pinakin-0.2.0-1-x86_64.archlinux.pkg.tar.zst
@@ -54,7 +54,7 @@ curl -LO https://github.com/youngoat911/pinakin/releases/download/v0.2.0/pinakin
 <summary>Debian 13</summary>
 
 ```sh
-wget https://github.com/youngoat911/pinakin/releases/download/v0.2.0/pinakin_0.2.0-1+deb13_amd64.deb && sudo apt install ./pinakin_0.2.0-1+deb13_amd64.deb
+wget https://github.com/youngoat911/pinakin/releases/download/v0.2.0/pinakin_0.2.0-1+deb13_$(dpkg --print-architecture).deb && sudo apt install ./pinakin_0.2.0-1+deb13_$(dpkg --print-architecture).deb
 ```
 </details>
 
@@ -62,7 +62,7 @@ wget https://github.com/youngoat911/pinakin/releases/download/v0.2.0/pinakin_0.2
 <summary>Ubuntu 24.04, Pop!_OS 24.04</summary>
 
 ```sh
-wget https://github.com/youngoat911/pinakin/releases/download/v0.2.0/pinakin_0.2.0-1+ubuntu24.04_amd64.deb && sudo apt install ./pinakin_0.2.0-1+ubuntu24.04_amd64.deb
+wget https://github.com/youngoat911/pinakin/releases/download/v0.2.0/pinakin_0.2.0-1+ubuntu24.04_$(dpkg --print-architecture).deb && sudo apt install ./pinakin_0.2.0-1+ubuntu24.04_$(dpkg --print-architecture).deb
 ```
 </details>
 
@@ -70,7 +70,7 @@ wget https://github.com/youngoat911/pinakin/releases/download/v0.2.0/pinakin_0.2
 <summary>Ubuntu 26.04</summary>
 
 ```sh
-wget https://github.com/youngoat911/pinakin/releases/download/v0.2.0/pinakin_0.2.0-1+ubuntu26.04_amd64.deb && sudo apt install ./pinakin_0.2.0-1+ubuntu26.04_amd64.deb
+wget https://github.com/youngoat911/pinakin/releases/download/v0.2.0/pinakin_0.2.0-1+ubuntu26.04_$(dpkg --print-architecture).deb && sudo apt install ./pinakin_0.2.0-1+ubuntu26.04_$(dpkg --print-architecture).deb
 ```
 </details>
 
@@ -134,7 +134,7 @@ Agents must ask for a display or a region, and the first time an agent captures,
 - No capture of single windows: on Wayland, apps can't identify each other's windows.
 - The packages aren't signed or in a repository yet, so they don't update with your system. To check a download, see the [release notes](https://github.com/youngoat911/pinakin/releases/tag/v0.2.0).
 - Linux only for now. Windows and macOS support is in progress ([#15](https://github.com/youngoat911/pinakin/issues/15)): the CLI, daemon and MCP server build there, but capture fails with `unsupported_platform`.
-- Not planned for v1: audio capture, webcam overlay, cursor overlay, pause and resume, editing recordings, cloud upload, scheduled recording, GIF export, Flatpak and Snap packaging, X11-only sessions, and a plugin system.
+- Not planned for v1: microphone capture, webcam overlay, cursor overlay, pause and resume, editing recordings, cloud upload, scheduled recording, GIF export, Flatpak and Snap packaging, X11-only sessions, and a plugin system.
 
 What has been checked where: [docs/release-checklist.md](docs/release-checklist.md).
 

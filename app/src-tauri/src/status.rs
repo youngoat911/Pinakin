@@ -102,6 +102,7 @@ mod tests {
             captures_pending: 0,
             recordings: if recording {
                 vec![ActiveRecording {
+                    audio: false,
                     id: "r".into(),
                     path: PathBuf::from("/v/r.mp4"),
                     fps: 30,

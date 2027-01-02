@@ -266,6 +266,7 @@ impl Pinakin {
                     region: p.region.map(Rect::from),
                     fps: p.fps,
                     dir: None,
+                    audio: None,
                 };
                 let request = Request::RecordStart(args);
                 match self.call(agent(&peer, "record_start"), request).await? {

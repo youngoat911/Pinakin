@@ -1,0 +1,24 @@
+# Not in the main workspace: cargo-fuzz needs nightly Rust. How to run it:
+# "Fuzzing" in docs/CONTRIBUTING.md.
+[package]
+name = "pinakin-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+pinakin-daemon = { path = "../crates/daemon" }
+tokio = { version = "1", features = ["rt"] }
+
+[[bin]]
+name = "request"
+path = "fuzz_targets/request.rs"
+test = false
+doc = false
+bench = false
+
+[workspace]

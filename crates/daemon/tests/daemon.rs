@@ -418,6 +418,7 @@ async fn config_changes_apply_without_restart() {
     std::fs::write(&daemon.config_path, "[recording]\nfps = 0\n").unwrap();
     let err = daemon.shot(ScreenshotArgs::default()).await.unwrap_err();
     assert_eq!(err.0, "config_invalid");
+    assert!(err.1.contains("line 2, column 7: "), "{}", err.1);
     daemon.stop().await;
 }
 

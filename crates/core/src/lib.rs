@@ -2,15 +2,19 @@
 //! GStreamer, display layout, image output, configuration, and paths.
 //!
 //! Capture is Linux-only for now. Elsewhere the portal, PipeWire and
-//! GStreamer modules are left out, and listing displays, screenshots and
-//! frame extraction fail with [`Error::Unsupported`] (D113).
+//! GStreamer modules are left out, and screenshots and frame extraction fail
+//! with [`Error::Unsupported`] (D113). So does listing displays, except on
+//! Windows (D125).
 
 pub mod captures;
 pub mod config;
 pub mod desktop;
 #[cfg(target_os = "linux")]
 pub mod displays;
-#[cfg(not(target_os = "linux"))]
+#[cfg(windows)]
+#[path = "windows/displays.rs"]
+pub mod displays;
+#[cfg(not(any(target_os = "linux", windows)))]
 #[path = "unsupported/displays.rs"]
 pub mod displays;
 pub mod error;

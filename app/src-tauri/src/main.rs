@@ -18,11 +18,12 @@ mod tray;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use pinakin_app::agents;
+use pinakin_app::library_thumbs::LibraryThumbs;
 use pinakin_app::select::Mode;
 use pinakin_app::status::StatusView;
 use tauri::{Emitter, Manager, RunEvent, WindowEvent};
@@ -42,6 +43,7 @@ pub struct AppState {
     /// The autostart entry, `~/.config/autostart/…` (D92).
     pub autostart_path: Option<PathBuf>,
     pub thumbs_dir: Option<PathBuf>,
+    pub library_thumbs: Option<Arc<LibraryThumbs>>,
     /// How agents should run Pinakin: `pinakin`, or a full path.
     pub pinakin_cmd: String,
     pub tray: Mutex<Option<tray::Tray>>,
@@ -179,6 +181,7 @@ fn main() -> ExitCode {
         approvals_path: pinakin_daemon::approval::default_path(),
         autostart_path: pinakin_app::autostart::default_path(),
         thumbs_dir: pinakin_app::thumbs::default_dir(),
+        library_thumbs: LibraryThumbs::in_user_cache().map(Arc::new),
         pinakin_cmd,
         tray: Mutex::new(None),
         status: Mutex::new(StatusView::from(None)),
@@ -219,6 +222,7 @@ fn main() -> ExitCode {
             commands::set_private,
             commands::captures,
             commands::thumbnail,
+            commands::library_thumbnail,
             commands::delete_capture,
             commands::view_capture,
             commands::open_capture,

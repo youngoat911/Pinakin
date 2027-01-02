@@ -51,7 +51,7 @@ A new crate needs a licence that `deny.toml` allows. CI checks that and known se
 
 ### Packages
 
-CI also makes the source tarball, builds every package from it (an rpm for each Fedora and openSUSE release, the Arch package, and a .deb for each Debian and Ubuntu release), and installs each one in a clean container of the release it is for. You can run the same scripts with podman (or docker). Without a third argument, `build-package.sh` builds from your working tree, uncommitted changes included:
+CI also makes the source tarball, builds every package from it (an rpm for each Fedora and openSUSE release, the Arch package, and a .deb for each Debian and Ubuntu release), and installs each one in a clean container of the release it is for. It does the same on arm64, except for Arch, whose image is x86_64 only. You can run the same scripts with podman (or docker). Without a third argument, `build-package.sh` builds from your working tree, uncommitted changes included:
 
 ```sh
 mkdir -p dist
@@ -82,10 +82,21 @@ npm run serve    # at http://127.0.0.1:8000
 
 `npm run dev` shows each change as you save. More in [website/README.md](../website/README.md).
 
+### Fuzzing
+
+The daemon reads requests from a socket, and nothing in them may make it panic. `fuzz/` feeds random bytes to the code that reads and parses them. It needs [cargo-fuzz](https://rust-fuzz.github.io/book/cargo-fuzz.html), nightly Rust and Linux. Run it for ten minutes or more after you change `protocol.rs` or `read_request` in `server.rs`:
+
+```sh
+cargo install --locked cargo-fuzz
+cargo +nightly fuzz run request -- -max_total_time=600 -max_len=66000
+```
+
+It starts from the requests in `fuzz/corpus/request/`; a new command needs one there. If it finds a panic, it says which file has the input. Fix it, and add the input to `crates/daemon/tests/requests.rs`.
+
 ## How the code is organized
 
 ```
-crates/core     capture, portals, encoding, paths (Linux-only parts are cfg-gated; stubs in src/unsupported/)
+crates/core     capture, portals, encoding, paths (Linux-only parts are cfg-gated; Windows parts in src/windows/, stubs in src/unsupported/)
 crates/daemon   state, IPC server (transport.rs: socket or Windows named pipe), consent, audit log
 crates/library  finds the photos and videos of the Library
 crates/mcp      MCP server and its tools
@@ -93,6 +104,7 @@ crates/cli      the pinakin command
 app/src-tauri   the desktop app's Rust side (commands, tray, live updates)
 app/ui          the window: plain HTML, CSS and JS modules, with no npm or bundler
 config/         example compositor binds and portal configs
+fuzz/           random requests for the daemon (see Fuzzing above)
 docs/           the guides, decisions.md (every design choice), releasing and the release checklist
 packaging/      install.sh, the rpm spec, PKGBUILD, .deb builder, systemd unit, release scripts
 website/        the website on GitHub Pages: a Next.js site with the home page, the downloads and the docs
@@ -115,7 +127,7 @@ Everything goes through the daemon, which owns the portal sessions and recording
 - **No network access and no telemetry.** Pinakin never talks to the internet.
 - **Agents ask first.** Anything that lets an agent see more of the screen must go through private mode, scope and approval (decisions D54 to D56).
 - **The audit log never holds image data,** only paths, sizes and counts.
-- **Out of scope for v1:** "Not planned for v1" under Known limits in the [README](../README.md#known-limits) lists ideas that wait until after v1, such as audio, editing recordings and cloud upload. Please open an issue to discuss before working on one.
+- **Out of scope for v1:** "Not planned for v1" under Known limits in the [README](../README.md#known-limits) lists ideas that wait until after v1, such as the microphone, editing recordings and cloud upload. Please open an issue to discuss before working on one.
 
 ### Style
 

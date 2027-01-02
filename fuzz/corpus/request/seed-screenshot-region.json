@@ -1,0 +1,1 @@
+{"client":{"kind":"agent","name":"claude-code","tool":"screenshot"},"cmd":"screenshot","region":{"x":-10,"y":20,"width":300,"height":400},"format":"jpg"}

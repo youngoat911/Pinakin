@@ -4,10 +4,12 @@
 //! new thumbnail.
 
 use std::fs::{self, DirBuilder, File};
-use std::io::BufWriter;
+use std::io::{BufWriter, Write};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
+use std::process;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::UNIX_EPOCH;
 
 use image::DynamicImage;
@@ -80,19 +82,35 @@ pub fn thumbnail(dir: &Path, file: &Path) -> Result<PathBuf> {
     let full = picture(file)?;
     // `thumbnail` would also enlarge small images.
     let small = if full.width() > EDGE || full.height() > EDGE { full.thumbnail(EDGE, EDGE) } else { full };
-    let small = small.to_rgb8();
-    DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(dir)
-        .map_err(|e| UiError::io(format!("creating {}", dir.display()), e))?;
-    let tmp = path.with_extension("tmp");
-    let out = File::create(&tmp).map_err(|e| UiError::io(tmp.display(), e))?;
-    JpegEncoder::new_with_quality(BufWriter::new(out), QUALITY)
-        .encode_image(&small)
-        .map_err(|e| UiError::new("thumbnail_failed", e.to_string()))?;
-    fs::rename(&tmp, &path).map_err(|e| UiError::io(path.display(), e))?;
+    save(&path, &small)?;
     Ok(path)
+}
+
+/// Writes `img` as the thumbnail at `path`, in a private folder. It appears
+/// all at once, also when two requests write it at the same time.
+pub(crate) fn save(path: &Path, img: &DynamicImage) -> Result<()> {
+    static WRITES: AtomicU64 = AtomicU64::new(0);
+    if let Some(dir) = path.parent() {
+        DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(dir)
+            .map_err(|e| UiError::io(format!("creating {}", dir.display()), e))?;
+    }
+    let tmp =
+        path.with_extension(format!("{}-{}.tmp", process::id(), WRITES.fetch_add(1, Ordering::Relaxed)));
+    let written = File::create(&tmp).map_err(|e| UiError::io(tmp.display(), e)).and_then(|out| {
+        let mut out = BufWriter::new(out);
+        JpegEncoder::new_with_quality(&mut out, QUALITY)
+            .encode_image(&img.to_rgb8())
+            .map_err(|e| UiError::new("thumbnail_failed", e.to_string()))?;
+        out.flush().map_err(|e| UiError::io(tmp.display(), e))?;
+        fs::rename(&tmp, path).map_err(|e| UiError::io(path.display(), e))
+    });
+    if written.is_err() {
+        let _ = fs::remove_file(&tmp);
+    }
+    written
 }
 
 /// Drops the cached thumbnail of `file`, before `file` is deleted.

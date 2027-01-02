@@ -17,6 +17,10 @@ compositor.
 every distro below with an image, each with its own package. To run one by
 hand, see [CONTRIBUTING.md](CONTRIBUTING.md#packages).
 
+The workflow does the same on arm64, except for Arch (D128). The tables are
+for x86_64. On arm64, P1 to P6 passed in containers on 2026-12-28, in a
+release dry run, and the session checks are not tested.
+
 ### Fedora 44
 
 Package: rpm. Container image: `fedora:44`.

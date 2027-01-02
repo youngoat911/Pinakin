@@ -38,5 +38,9 @@ gstreamer-allocators.workspace = true
 # The ScreenCast restore tokens.
 serde_json.workspace = true
 
+# The monitor layout on Windows (D125).
+[target.'cfg(windows)'.dependencies]
+windows-sys.workspace = true
+
 [dev-dependencies]
 tempfile.workspace = true

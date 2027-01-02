@@ -77,7 +77,9 @@ fn summary(reply: &Reply) -> Value {
         Reply::Status(s) => {
             json!({"recordings": s.recordings.iter().map(|r| &r.id).collect::<Vec<_>>()})
         }
-        Reply::RecordingStarted(r) => json!({"id": r.id, "path": r.path, "fps": r.fps}),
+        Reply::RecordingStarted(r) => {
+            json!({"id": r.id, "path": r.path, "fps": r.fps, "audio": r.audio})
+        }
         Reply::RecordingSaved(r) => serde_json::to_value(r).unwrap_or(Value::Null),
         Reply::Displays(d) => {
             json!({"displays": d.displays.iter().map(|d| &d.name).collect::<Vec<_>>()})

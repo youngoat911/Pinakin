@@ -163,6 +163,16 @@ pub async fn thumbnail(app: AppHandle, path: PathBuf) -> Result<PathBuf> {
     .await
 }
 
+/// A Library file's thumbnail, made when the page asks for it.
+#[tauri::command]
+pub async fn library_thumbnail(app: AppHandle, path: PathBuf) -> Result<PathBuf> {
+    let state = app.state::<AppState>();
+    let config = config(&state)?;
+    let thumbs =
+        state.library_thumbs.clone().ok_or_else(|| UiError::new("no_cache_dir", "no cache folder"))?;
+    thumbs.request(path, config).await
+}
+
 #[tauri::command]
 pub async fn delete_capture(app: AppHandle, path: PathBuf) -> Result<()> {
     blocking(move || {

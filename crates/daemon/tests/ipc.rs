@@ -2,6 +2,7 @@
 //! named pipe on Windows (D113). Nothing here needs a portal, so CI runs it
 //! on Windows and macOS too, where capture answers `unsupported_platform`.
 
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -11,6 +12,8 @@ use pinakin_daemon::client::{self, ClientError};
 use pinakin_daemon::protocol::{ListArgs, PrivateArgs, Reply, Request, Response};
 use pinakin_daemon::recording::VideoSource;
 use pinakin_daemon::server::{self, Daemon, Options, Started};
+use serde::{Serialize, Serializer};
+use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
 
@@ -52,6 +55,24 @@ fn ready(opts: Options) -> Daemon {
     match server::bind(opts).unwrap() {
         Started::Ready(daemon) => daemon,
         Started::AlreadyRunning => panic!("no other daemon holds this folder's lock"),
+    }
+}
+
+/// A daemon in the folder of one that has just stopped. On Windows a pipe
+/// instance that is still closing keeps the pipe name for a moment: allow
+/// for that.
+async fn restarted(dir: &Path) -> Daemon {
+    let deadline = std::time::Instant::now() + Duration::from_secs(2);
+    loop {
+        match server::bind(options(dir)) {
+            Ok(Started::Ready(daemon)) => return daemon,
+            Ok(Started::AlreadyRunning) => panic!("the stopped daemon still holds the lock"),
+            Err(e) if std::time::Instant::now() < deadline => {
+                eprintln!("restart: {e}; trying again");
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+            Err(e) => panic!("the daemon could not start again: {e}"),
+        }
     }
 }
 
@@ -127,25 +148,118 @@ async fn the_daemon_answers_over_its_channel() {
     let gone = client::call(&socket, &Request::Status).await.unwrap_err();
     assert!(matches!(gone, ClientError::NotRunning), "{gone:?}");
 
-    // The lock and the channel are free again for the next daemon. On
-    // Windows a reply still being flushed keeps its pipe instance, and so
-    // the pipe name, for a moment: allow for that.
-    let deadline = std::time::Instant::now() + Duration::from_secs(2);
-    let daemon = loop {
-        match server::bind(options(tmp.path())) {
-            Ok(Started::Ready(daemon)) => break daemon,
-            Ok(Started::AlreadyRunning) => panic!("the stopped daemon still holds the lock"),
-            Err(e) if std::time::Instant::now() < deadline => {
-                eprintln!("restart: {e}; trying again");
-                tokio::time::sleep(Duration::from_millis(20)).await;
-            }
-            Err(e) => panic!("the daemon could not start again: {e}"),
-        }
-    };
-    let (socket, stop, task) = serve(daemon);
+    // The lock and the channel are free again for the next daemon.
+    let (socket, stop, task) = serve(restarted(tmp.path()).await);
     ok(&socket, Request::Status).await;
     stop.send(()).unwrap();
     task.await.unwrap();
+}
+
+/// A status request that runs `F` as it is turned into JSON: the client has
+/// connected by then, and writes right after.
+struct Before<F>(Cell<Option<F>>);
+
+impl<F: FnOnce()> Serialize for Before<F> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        if let Some(run) = self.0.take() {
+            run();
+        }
+        Request::Status.serialize(serializer)
+    }
+}
+
+/// Serves `socket` like a daemon that is just stopping: it lets one client
+/// in, and is gone before that client writes the returned request.
+fn closing_daemon(socket: &Path) -> impl Serialize {
+    #[cfg(windows)]
+    let close = {
+        let pipe = tokio::net::windows::named_pipe::ServerOptions::new().create(socket).unwrap();
+        move || drop(pipe)
+    };
+    #[cfg(unix)]
+    let close = {
+        let listener = std::os::unix::net::UnixListener::bind(socket).unwrap();
+        let path = socket.to_owned();
+        move || {
+            drop(listener.accept().unwrap());
+            std::fs::remove_file(path).unwrap();
+        }
+    };
+    Before(Cell::new(Some(close)))
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_closing_daemon_counts_as_not_running() {
+    let tmp = tempfile::tempdir().unwrap();
+    std::fs::create_dir(tmp.path().join("run")).unwrap();
+    let socket = pinakin_daemon::socket_path(&tmp.path().join("run"));
+
+    let gone = client::call(&socket, &closing_daemon(&socket)).await.unwrap_err();
+    assert!(matches!(gone, ClientError::NotRunning), "{gone:?}");
+
+    // `call_or_start` starts a new one, which gets the request.
+    let (stop, stopped) = oneshot::channel::<()>();
+    let mut new = None;
+    let dir = tmp.path().to_owned();
+    let spawn = || {
+        new = Some(tokio::spawn(async move {
+            restarted(&dir).await.run(async { drop(stopped.await) }).await;
+        }));
+        Ok(())
+    };
+    let reply = client::call_or_start(&socket, &closing_daemon(&socket), spawn, TIMEOUT).await.unwrap();
+    assert!(matches!(reply, Response::Ok(Reply::Status(_))), "{reply:?}");
+    stop.send(()).unwrap();
+    new.expect("a new daemon was started").await.unwrap();
+}
+
+/// Once a daemon may have acted on a request, no other daemon gets it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_request_that_was_read_is_not_sent_again() {
+    let tmp = tempfile::tempdir().unwrap();
+    let socket = pinakin_daemon::socket_path(tmp.path());
+    #[cfg(windows)]
+    let pipe = tokio::net::windows::named_pipe::ServerOptions::new().create(&socket).unwrap();
+    #[cfg(unix)]
+    let listener = tokio::net::UnixListener::bind(&socket).unwrap();
+    // Reads one request, and is gone without a reply.
+    let daemon = tokio::spawn(async move {
+        #[cfg(windows)]
+        pipe.connect().await.unwrap();
+        #[cfg(unix)]
+        let (pipe, _) = listener.accept().await.unwrap();
+        let mut line = String::new();
+        BufReader::new(pipe).read_line(&mut line).await.unwrap();
+        line
+    });
+
+    let spawn = || panic!("started another daemon");
+    let e = client::call_or_start(&socket, &Request::Status, spawn, TIMEOUT).await.unwrap_err();
+    assert_eq!(e.code(), "daemon_protocol", "{e:?}");
+    assert_eq!(daemon.await.unwrap(), "{\"cmd\":\"status\"}\n");
+}
+
+/// Someone else's pipe: nothing is sent, and no daemon is started (D146).
+#[cfg(windows)]
+#[tokio::test]
+async fn a_pipe_of_another_user_is_refused() {
+    use tokio::net::windows::named_pipe::ServerOptions;
+
+    // The Service Control Manager serves this one as LocalSystem, on every
+    // Windows. Opening and closing it is harmless.
+    let system = PathBuf::from(r"\\.\pipe\ntsvcs");
+    // This one can't be opened for writing, like another user's pipe with
+    // default permissions.
+    let tmp = tempfile::tempdir().unwrap();
+    let closed = pinakin_daemon::socket_path(tmp.path());
+    let _server = ServerOptions::new().access_inbound(false).create(&closed).unwrap();
+
+    for pipe in [system, closed] {
+        let spawn = || panic!("started a daemon for {}", pipe.display());
+        let e = client::call_or_start(&pipe, &Request::Status, spawn, TIMEOUT).await.unwrap_err();
+        assert!(matches!(e, ClientError::Untrusted(_)), "{}: {e:?}", pipe.display());
+        assert_eq!(e.code(), "daemon_untrusted");
+    }
 }
 
 /// Without a capture backend, capture fails cleanly and the daemon stays up.

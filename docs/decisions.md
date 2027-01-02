@@ -29,7 +29,7 @@ After saving, Pinakin deletes the image the portal wrote for that request, and o
 ### D9. Errors carry a stable code
 Every error has a machine-readable code, and the CLI prints `pinakin: error [code]: message`. The codes so far are:
 
-`no_session_bus`, `portal_unavailable`, `portal_cancelled`, `portal_denied`, `portal_timeout`, `portal_protocol`, `unsupported_uri`, `no_display`, `invalid_region`, `invalid_request`, `config_invalid`, `image_error`, `no_output_dir`, `io`, `daemon_unavailable`, `daemon_protocol`, `daemon_start`, `internal`. Later milestones added more, among them `private_mode`, `scope_denied`, `agent_not_allowed`, `encoder_unavailable` and `selection_gone` (D98).
+`no_session_bus`, `portal_unavailable`, `portal_cancelled`, `portal_denied`, `portal_timeout`, `portal_protocol`, `unsupported_uri`, `no_display`, `invalid_region`, `invalid_request`, `config_invalid`, `image_error`, `no_output_dir`, `io`, `daemon_unavailable`, `daemon_protocol`, `daemon_start`, `internal`. Later milestones added more, among them `private_mode`, `scope_denied`, `agent_not_allowed`, `encoder_unavailable`, `selection_gone` (D98) and `daemon_untrusted` (D146).
 
 ### D10. Logging goes to stderr, with `--verbose` raising the level to debug
 A process run by systemd has its stderr routed to the journal. `RUST_LOG` overrides the level. Also see open issue O2.
@@ -71,7 +71,8 @@ After 30 s, the daemon calls `Request.Close` on the pending request, so the port
 - **Keys:** they follow the README example: `[output] screenshot_dir, video_dir, screenshot_format`, `[recording] fps`, `[privacy] private_mode, agent_approval, audit_log_days`, and a `[hotkeys]` table of strings kept for reference.
 - **Values:** `agent_approval` takes `always`, `ask-once` (the default, per R3) or `never`, as the README lists them. Folders must be absolute or start with `~/`.
 - **Missing or unknown keys:** a missing file means all defaults. Unknown keys are ignored. In particular, `[recording] container` waits on open decision 3.
-- **Reloading:** the daemon reads the file again for each request. This meets "the daemon reloads on change" (5.5) with no file watcher. If the file is invalid, the request fails with `config_invalid`. There is no fallback to the last good config, so a mistake shows up at once.
+- **Reloading:** the daemon reads the file again for each request. This meets "the daemon reloads on change" (5.5) with no file watcher. If the file is invalid, the request fails with `config_invalid`, and the message gives the line and column. There is no fallback to the last good config, so a mistake shows up at once.
+- **Checking:** `pinakin config check` reads the file the same way, without the daemon. Without a file it says `ok`, and that the defaults apply. It doesn't report unknown keys, because they are allowed.
 - **Placement:** the config code is in `core`, so the UI can use it in M6.
 - **Scope:** M2 only *uses* `screenshot_dir` and `screenshot_format`. The other settings are parsed and validated now and used by their own milestones.
 
@@ -576,7 +577,7 @@ On Fedora 44 with niri, with one 1920×1080 monitor at scale 1, on 2026-12-23, a
 ### D102. One tarball, and one package per distro release, named for it
 **The source tarball.** `packaging/make-source.sh` makes `pinakin-VERSION.tar.gz` with `git archive HEAD | gzip -9n`, so the same commit always gives the same bytes (two runs on 653b65a gave the same sha256). Every package in CI and in a release is built from it: `build-package.sh KIND OUTDIR SOURCEDIR` unpacks it and builds there, and the rpm's spec comes from inside it. So the release's tarball is exactly what the packages were built from. Without a SOURCEDIR, `build-package.sh` tars the working tree instead, for local builds with uncommitted changes.
 
-**The releases.** One package per release, each built in a clean container of that release and install-tested in another (`packages.yml`, one job each):
+**The releases.** One package per release, each built in a clean container of that release and install-tested in another (`packages.yml`, one job each). *Since D128, also one for arm64, except for Arch.*
 
 | Release | Image | File (0.1.0) |
 | --- | --- | --- |
@@ -633,6 +634,17 @@ The AUR has no `pinakin`, `pinakin-bin` or `pinakin-git`, and Arch's repositorie
 ### D110. A signed apt repository: proposed, not built
 `docs/apt-repository.md` proposes one suite per Debian and Ubuntu release, made with reprepro, signed with a key used only for it, hosted as static files, and added by users as a deb822 `.sources` file whose `Signed-By` points into `/etc/apt/keyrings/`. All three releases package reprepro and have `/etc/apt/keyrings`. Nothing is built.
 
+### D128. arm64 packages, built on arm64 runners
+Every release but Arch has a second row in `packages.yml`. Its name ends in `-arm64` (job `fedora-44-arm64`, artifact `pkg-fedora-44-arm64`), and it runs on `ubuntu-24.04-arm`, which is free for public repositories. Docker takes the arm64 variant of the same image there, so the same scripts build and install-test the package natively. The x86_64 jobs and artifacts keep their names. The new jobs run at the same time as the others and take about as long, so the workflow isn't slower: the first dry run took 12 minutes.
+
+**Names.** rpmbuild and dpkg put the architecture in the file names: `…fc44.aarch64.rpm`, `…+deb13_arm64.deb`. `assemble.sh` has the arm64 packages in its list, so it fails when one is missing or an x86_64 package is in its place.
+
+**Arch has none.** `archlinux:latest` is x86_64 only; the other seven images have an arm64 variant (`docker buildx imagetools inspect`, 2026-12-28). Arch Linux ARM is a separate distro with its own repositories, so the PKGBUILD keeps `arch=('x86_64')` until someone has built it there.
+
+**One README command for both.** The README's commands use `$(uname -m)` for an rpm and `$(dpkg --print-architecture)` for a .deb. Seven more commands would make it long again (D111), and their links would be dead until the release after 0.2.0. The release notes are filled in from the real file names, so they have a command for each file.
+
+COPR (D108) and the apt proposal (D110) stay x86_64 only, as neither is set up. The arm64 packages have run in containers only, and nobody has captured with one yet.
+
 ## A shorter README (asked for on 2026-12-24)
 
 ### D111. The README is for setting up; the details live in docs/
@@ -644,7 +656,7 @@ The README now holds only what a new user needs:
 - a privacy summary and the known limits;
 - removing Pinakin, building from source, contributing and the licence.
 
-It went from 304 lines to about 150. Each distro's install command is the one from the release notes, in a collapsed block, so readers see only their own. The rest moved, word for word where it could:
+It went from 304 lines to about 150. Each distro's install command is the one from the release notes, in a collapsed block, so readers see only their own. *Since D128, one command serves both architectures.* The rest moved, word for word where it could:
 
 | What | Now in |
 | --- | --- |
@@ -683,7 +695,7 @@ The user wants Pinakin on Windows and macOS too, Windows first. Nobody here has 
 
 **Linux is unchanged.** The portal, Wayland, PipeWire and GStreamer code is the same, and Linux-only. Its crates (`zbus`, `wayland-client`, `wayland-protocols`, `futures-util`, the `gstreamer` crates, and core's `serde_json`) moved to `[target.'cfg(target_os = "linux")'.dependencies]` sections. So Windows and macOS build without D-Bus, Wayland or GStreamer. Other Unix systems, such as FreeBSD, count as "elsewhere" too.
 
-**Capture elsewhere fails cleanly.** Screenshots, selections, recordings, listing displays and extracting frames fail with the new error code `unsupported_platform` ("taking screenshots is not supported on windows yet…"). Everything else works there: the config, the capture list, private mode, status, the audit log, the MCP server and the CLI.
+**Capture elsewhere fails cleanly.** Screenshots, selections, recordings, listing displays and extracting frames fail with the new error code `unsupported_platform` ("taking screenshots is not supported on windows yet…"). Everything else works there: the config, the capture list, private mode, status, the audit log, the MCP server and the CLI. *Windows lists its displays since D125.*
 
 **The seam.** `pinakin_core::Desktop` is the session a capture goes through: on Linux, the session bus. `take_screenshot`, `freeze` and the approval prompt take a `Desktop` instead of a `zbus::Connection`. Elsewhere `Desktop::connect` fails with `unsupported_platform`. A Windows backend makes it succeed and fills in the capture. Modules that exist only on Linux (`portal`, `screencast`, `recorder`) are left out elsewhere, and `displays` has a stub in `crates/core/src/unsupported/`. There is no backend trait yet: with only one real backend, it would be drawn from Linux alone. The first Windows backend should shape it.
 
@@ -718,7 +730,7 @@ The user wants Pinakin on Windows and macOS too, Windows first. Nobody here has 
 - Capture, recording and the approval prompt on Windows and macOS.
 - Packaging for Windows and macOS.
 - The desktop app, which stays Linux-only while its UI is reworked.
-- O25: checking who serves the pipe.
+- O25: checking who serves the pipe. *Done in D146.*
 
 ## Showcase video (asked for on 2026-12-25)
 
@@ -863,6 +875,87 @@ The user asked for a website where people can download Pinakin and share it, wit
 
 **Problems** (a folder that can't be read, or isn't there) are collected with their paths, and the scan goes on.
 
+### D140. Library thumbnails
+**File managers' thumbnails are reused** when they are right: the freedesktop.org `x-large` or `xx-large` size (the others are smaller than a tile), with `Thumb::URI` matching the resolved path, `Thumb::MTime` the file's, and `Thumb::Size` too if it is there. Reusing one skips decoding a large file. Pinakin only reads that folder: writing to it would put thumbnails where the Library's folder list no longer controls them. Such a thumbnail is used even for an image too large to decode here.
+
+**Limits.** The header is read first, and an image over 100 megapixels, or over 400 MiB once decoded, is refused. Two are made at once (captures have four turns of their own), since each may hold a whole decoded photo, and photos over 24 megapixels are decoded one at a time: a progressive JPEG of 48 megapixels needs some 450 MB. glibc's mmap threshold is fixed at 128 KiB, so freed buffers go back to the system; without that, 200 large photos peaked at about 1.3 GB instead of 0.54 GB. A cached one is returned without waiting.
+
+**Cache.** A folder of its own, `thumbs/library`, at most 256 MiB, the oldest removed first down to nine tenths. The name covers the path, size and modification time, and the permission check (D138) runs before the cache is looked at.
+
+**Orientation.** The EXIF note is applied to the thumbnail. Videos are not turned by their rotation tag, as for captures.
+
+## The daemon's pipe on Windows (2026-12-27)
+
+### D146. A Windows client checks who serves the pipe (closes O25)
+Pipe names are global on Windows, so another user on the PC can create the daemon's pipe before the daemon does. Right after a client opens the pipe, and before it sends anything, it now checks that the process serving it runs as the same user. The check is in the Windows `connect` in `crates/daemon/src/transport.rs`, the only place that opens the pipe, so every client goes through it.
+
+**How it works.** `GetNamedPipeServerProcessId` names the process that created the pipe. The client opens that process (`PROCESS_QUERY_LIMITED_INFORMATION`) and its token (`TOKEN_QUERY`), and reads the user from it (`GetTokenInformation` with `TokenUser`). It does the same for itself, and compares the two with `EqualSid`. The calls come from `windows-sys` 0.61.2, which tokio already brings in.
+
+**When it fails.** If the users differ, or any step fails, the client sends nothing and returns the new error code `daemon_untrusted`. The message names the process. This doesn't count as "not running", so no client starts a daemon because of it. Without administrator rights, Windows doesn't let you open another user's process, so the step that fails is usually `OpenProcess`. A pipe that can't be opened at all ("access denied") gets the same code. That happens with another user's pipe that has default permissions, and with a daemon started as administrator when the client wasn't.
+
+The CLI and the MCP server show the code as it is. The app is Linux-only for now: its requests pass the code on, but its status shows every daemon it can't talk to as stopped. A Windows app should tell these two apart.
+
+**A reused pid doesn't fool it.** The pid is that of the pipe's creator, even when the creator has handed its end to another process and exited. On Windows 11 the pipe holds on to the creator until that end is closed: the exited process can still be opened and its user read, so its pid isn't free for another process (tried by hand; Microsoft doesn't document it). If that end closes between two steps, nobody is left to read a request.
+
+**What it doesn't cover.** Any program running as you passes, as on Linux ([privacy.md](privacy.md)). The other process also sees that you connected, but it can't act as you: tokio opens the pipe with `SECURITY_IDENTIFICATION`.
+
+**No security descriptor for the daemon's own pipe.** #94 suggested limiting that pipe to the current user. It wouldn't help with O25, where someone else creates the pipe. On our own pipe, the default permissions already give other users read access only (read back on Windows 11), so they can't send a request or add an instance of their own. All it would stop is an idle connection, for a hand-built descriptor and three more `unsafe` calls.
+
+**Checked** on Windows 11 (build 26300), without administrator rights. In the tests, `\\.\pipe\ntsvcs` is refused; the Service Control Manager serves it as LocalSystem. By hand, a process that nobody may open served the daemon's pipe name: `status`, `shot`, `toggle`, `private on` and an MCP tool call all gave `daemon_untrusted`, sent it 0 bytes and started no daemon. Not checked: a real second account, and a daemon started as administrator.
+
+### D148. System sound is read from the default output's monitor, as Opus
+
+- **Source.** The ScreenCast portal carries no sound. `pulsesrc` reads
+  `@DEFAULT_MONITOR@`, which PipeWire's PulseAudio service and PulseAudio
+  both provide. It does not supply the pipeline clock, so the video keeps the
+  clock it has without sound.
+- **Codec.** Opus at 128 kbit/s. `opusenc` is in gst-plugins-base on Arch,
+  Fedora, openSUSE, Debian and Ubuntu, so no new distro-specific encoder is
+  needed. AAC plays in more programs, but its GStreamer encoders
+  (`avenc_aac`, `voaacenc`, `fdkaacenc`) come from different optional
+  packages, as H.264 encoders do (D89). Both muxed into MP4 with our
+  `mp4mux` settings.
+- **Sync.** A fragmented MP4 starts every track at zero: a picture that began
+  2 s after the sound was written as if both began together. So both tracks
+  start with the pipeline: `videorate` repeats the first picture back to it,
+  as it does without sound, and `audiorate` puts silence before the first
+  sound and into any gap.
+- **Failures.** Asking for sound that can't be recorded refuses the recording
+  before the portal dialog. The dummy output a sound server adds when there is
+  no device counts as that. Sound that fails later ends its track, and the
+  picture is kept.
+
+### D149. Agent recordings have no sound
+
+No dialog asks about sound, and agent approval (D54) was given for the
+screen. So a recording an agent starts is silent, whatever `[recording]
+audio` says, and the MCP tools have no option for it. Letting agents record
+sound needs its own design.
+
+## Monitors on Windows (2026-12-28)
+
+### D125. How Windows monitors are named and measured
+On Windows, `displays::query` is in `crates/core/src/windows/displays.rs`. `EnumDisplayMonitors` lists the monitors, `GetMonitorInfoW` gives each one's name and place, and `GetDpiForMonitor` its dpi. macOS keeps the stub (D113).
+
+**The crate** is `windows-sys` 0.61.2. tokio already brings it in, so there is nothing new to download. #93 suggested `windows`, but these are a few plain C calls that don't need its wrappers.
+
+**Names.** `DISPLAY1`, from Windows' `\\.\DISPLAY1`. No two monitors share a name, but Microsoft doesn't promise that a monitor keeps its number, for example after it was unplugged or the driver restarted. So a name is good for the next request, not for a config file. The model name wouldn't be better: two monitors of the same model have the same one.
+
+**Logical coordinates.** Windows lays out the desktop in physical pixels, and each monitor has its own scale: its dpi divided by 96. Position and size are the physical ones divided by that scale, each rounded. So 2560×1600 at 125 percent is 2048×1280 with scale 1.25.
+- With one scale everywhere, two monitors side by side still touch. If their tops are level, a crop of one is exact when both have the same size, and at most one pixel off otherwise. A unit test goes through every pair of five common sizes at 100 to 225 percent. If the tops are not level, a crop can be one pixel off for equal sizes too, and two pixels at 225 percent for different ones (calculated). With three in a row, neighbours can overlap or leave a gap of one logical pixel, and a crop can be up to 3 pixels off (calculated for the same sizes).
+- Rounding the edges instead would keep three monitors together. But the second of two 2560×1440 monitors at 150 percent would then be cropped to 2559 pixels, and two equal monitors are more common.
+- With different scales, a second monitor sits at its physical position divided by its *own* scale, not by the primary's. So on paper the two can leave a gap or overlap. A 1920×1080 monitor at 100 percent to the right of a 2560×1600 one at 125 percent is listed at 2560,0, although the first one ends at 2048. A 2560×1440 one at 150 percent to the right of a 1920×1080 one at 100 percent is listed at 1280,0, inside the first one. Position times own scale gives the real place back. Screenshots of a display or a region are refused there anyway (O3).
+
+**The thread's DPI setting.** `pinakin.exe` doesn't tell Windows that it handles scaling, so Windows gives it scaled numbers: 2048×1280 and 96 dpi for the monitor above, which would be listed with scale 1.0. During the calls the thread is therefore set to `DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2` (Windows 10 version 1703 or later), and then set back, because tokio uses it again. A manifest would do the same for the whole program, but not for the tests or anything else that uses this crate.
+
+Microsoft's page on `GetDpiForMonitor` says that a per-monitor aware program gets the real value, but also that a per-monitor aware thread should ask `GetDpiForWindow` instead. There is no window here. With the thread set as above it gave the right 120 dpi.
+
+**Order.** The primary monitor is first. It is always at 0,0. The others follow by x, then y.
+
+**When something fails.** If a monitor is gone before Windows is asked about it, the whole list fails with `no_display`. Leaving it out would make the desktop look smaller than it is, and a crop could show another monitor. If only the dpi is unknown, the size stays in pixels and the scale is 0, so scoped screenshots are refused, as on Linux. No monitors at all is `no_display` too.
+
+**Checked** on Windows 11 26H2 (build 26300) with one 2560×1600 monitor at 125 percent: `list_displays` through `pinakin mcp` gave `DISPLAY1` at 0,0 with 2048×1280 and scale 1.25. Not checked: two monitors, different scales, plugging one in or out, and Remote Desktop.
+
 ### D133. Exercise real capture on a disposable Wayland desktop (#47)
 
 Run `scripts/headless-capture.sh` in a fresh Linux container as a regular user.
@@ -948,7 +1041,7 @@ Both modes delete their temporary files when they finish.
 - **O14. The Figma mock has one stale screen.** In "Home · light", the capture tiles still use dark colors. The app is right; only the mock needs fixing once the Figma plan allows edits.
 - **O23.** *Closed by D107.*
 - **O24. The release workflow hasn't run on a tag.** Dry runs cover everything up to the release files (D100), but the `attest` and `release` jobs run only on a tag, so they first run on the first real one. Check the draft before publishing it (`docs/releasing.md`).
-- **O25. A Windows client trusts whoever serves the pipe name.** Another user could create `\\.\pipe\pinakin-…` before the daemon starts. The daemon then fails to start, which is loud. But clients would send their requests to the impostor and trust its replies. Before Windows capture ships, the client must check that the pipe's server runs as the same user: `GetNamedPipeServerProcessId`, then that process's token. Until then nothing on Windows can capture, so the impostor learns little.
+- **O25.** *Closed by D146.* Before a Windows client sends anything, it checks that the pipe's server runs as the same user: `GetNamedPipeServerProcessId`, then that process's token.
 - **O26. Windows and macOS are untested on real machines (D113).** CI builds them and runs the portable tests. One question is open: whether a daemon started by an MCP host inside a Windows job object stops when the host closes the job.
 
 ## Manual M3 check

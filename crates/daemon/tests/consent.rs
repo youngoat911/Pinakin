@@ -11,12 +11,13 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use pinakin_core::config::RecordAudio;
 use pinakin_core::{Display, Rect};
 use pinakin_daemon::audit::{self, Outcome};
 use pinakin_daemon::client;
 use pinakin_daemon::protocol::{
     ActivityKind, Client, ClientKind, FramesArgs, ListArgs, PrivateArgs, PrivateState, RecordArgs, Reply,
-    Request, Response, ScreenshotArgs, Status, StopArgs,
+    Request, Response, SavedRecording, ScreenshotArgs, Status, StopArgs,
 };
 use pinakin_daemon::recording::VideoSource;
 use pinakin_daemon::server::{self, Options, Started};
@@ -228,6 +229,80 @@ async fn private_mode_that_starts_mid_capture_discards_it() {
 
     assert_eq!(shot.unwrap_err(), "private_mode");
     assert_eq!(files_in(&env.shots), 0, "the capture was deleted");
+    env.stop().await;
+}
+
+/// The codecs in a recording, from `ffprobe`.
+fn codecs(path: &Path) -> Vec<String> {
+    let out = std::process::Command::new("ffprobe")
+        .args(["-v", "error", "-show_entries", "stream=codec_name", "-of", "csv=p=0"])
+        .arg(path)
+        .output()
+        .expect("ffprobe must be installed to run recording tests (R15)");
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    String::from_utf8_lossy(&out.stdout).lines().map(str::to_owned).collect()
+}
+
+/// Records monitor A for a moment and returns what was saved.
+async fn record_briefly(env: &Env, client: Client, args: RecordArgs) -> SavedRecording {
+    let args = RecordArgs { display: Some("A".into()), ..args };
+    let started = env.send(client.clone(), Request::RecordStart(args)).await;
+    let Ok(Reply::RecordingStarted(started)) = started else { panic!("{started:?}") };
+    tokio::time::sleep(Duration::from_millis(1200)).await;
+    let stopped = env.send(client, Request::RecordStop(StopArgs::default())).await;
+    let Ok(Reply::RecordingSaved(saved)) = stopped else { panic!("{stopped:?}") };
+    assert_eq!(saved.audio, started.audio);
+    saved
+}
+
+/// D149: no dialog asks about sound, so an agent never gets it, whatever the
+/// config says and whatever it sends. The audit log says which had sound.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_agents_recording_stays_silent() {
+    let env = Env::start("agent_approval = \"never\"\n[recording]\naudio = \"system\"").await;
+    let agent = Client::agent("claude-code", "record_start");
+
+    for audio in [None, Some(RecordAudio::System)] {
+        let saved = record_briefly(&env, agent.clone(), RecordArgs { audio, ..Default::default() }).await;
+        assert!(!saved.audio, "{saved:?}");
+        assert_eq!(codecs(&saved.path), ["h264"]);
+    }
+    let user = record_briefly(&env, Client::user("cli"), RecordArgs::default()).await;
+    assert!(user.audio, "the config applies to the user: {user:?}");
+    assert_eq!(codecs(&user.path), ["h264", "opus"]);
+
+    let had_sound: Vec<_> = env
+        .audit_log()
+        .iter()
+        .filter_map(|e| match &e.result {
+            Outcome::Ok(v) => v.get("audio").map(|a| (e.kind, a.as_bool().unwrap())),
+            Outcome::Error(_) => None,
+        })
+        .collect();
+    let (a, u) = (ClientKind::Agent, ClientKind::User);
+    // A start and a stop for each recording.
+    assert_eq!(had_sound, [(a, false), (a, false), (a, false), (a, false), (u, true), (u, true)]);
+    env.stop().await;
+}
+
+/// Without being asked, a recording has no sound; `audio` on the request wins
+/// over the config, both ways.
+#[tokio::test(flavor = "multi_thread")]
+async fn sound_is_off_until_asked_for() {
+    let env = Env::start("").await;
+    let user = Client::user("cli");
+    let plain = record_briefly(&env, user.clone(), RecordArgs::default()).await;
+    assert_eq!(codecs(&plain.path), ["h264"]);
+    let args = RecordArgs { audio: Some(RecordAudio::System), ..Default::default() };
+    let asked = record_briefly(&env, user, args).await;
+    assert_eq!(codecs(&asked.path), ["h264", "opus"]);
+    assert_eq!(asked.warning, None);
+    env.stop().await;
+
+    let env = Env::start("[recording]\naudio = \"system\"").await;
+    let args = RecordArgs { audio: Some(RecordAudio::Off), ..Default::default() };
+    let refused = record_briefly(&env, Client::user("cli"), args).await;
+    assert_eq!(codecs(&refused.path), ["h264"]);
     env.stop().await;
 }
 

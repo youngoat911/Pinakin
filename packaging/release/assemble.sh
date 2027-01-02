@@ -12,7 +12,7 @@
 #
 # It fails unless every release below has exactly its one package, every
 # file name is unique and uses only letters, digits and . _ + -, and each
-# package's name names its distro.
+# package's name names its distro and architecture.
 set -euo pipefail
 export LC_ALL=C
 
@@ -39,6 +39,13 @@ releases=(
   "debian-13|Debian 13|pinakin_$v-*+deb13_amd64.deb|wget @URL@ && sudo apt install ./@FILE@"
   "ubuntu-24.04|Ubuntu 24.04, Pop!_OS 24.04|pinakin_$v-*+ubuntu24.04_amd64.deb|wget @URL@ && sudo apt install ./@FILE@"
   "ubuntu-26.04|Ubuntu 26.04|pinakin_$v-*+ubuntu26.04_amd64.deb|wget @URL@ && sudo apt install ./@FILE@"
+  "fedora-44-arm64|Fedora 44 (arm64)|pinakin-$v-*.fc44.aarch64.rpm|sudo dnf install @URL@"
+  "fedora-45-arm64|Fedora 45 (arm64)|pinakin-$v-*.fc45.aarch64.rpm|sudo dnf install @URL@"
+  "opensuse-tumbleweed-arm64|openSUSE Tumbleweed (arm64)|pinakin-$v-*.suse.tw.aarch64.rpm|sudo zypper install --allow-unsigned-rpm @URL@"
+  "opensuse-leap-16.0-arm64|openSUSE Leap 16.0 (arm64)|pinakin-$v-*.suse.lp160.aarch64.rpm|sudo zypper install --allow-unsigned-rpm @URL@"
+  "debian-13-arm64|Debian 13 (arm64)|pinakin_$v-*+deb13_arm64.deb|wget @URL@ && sudo apt install ./@FILE@"
+  "ubuntu-24.04-arm64|Ubuntu 24.04, Pop!_OS 24.04 (arm64)|pinakin_$v-*+ubuntu24.04_arm64.deb|wget @URL@ && sudo apt install ./@FILE@"
+  "ubuntu-26.04-arm64|Ubuntu 26.04 (arm64)|pinakin_$v-*+ubuntu26.04_arm64.deb|wget @URL@ && sudo apt install ./@FILE@"
 )
 
 failed=0
