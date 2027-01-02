@@ -47,7 +47,7 @@ impl DisplaySource for Vec<Display> {
 
 /// Daemon settings.
 pub struct Options {
-    /// Directory for the socket and lock file, e.g. `$XDG_RUNTIME_DIR/pinakin`.
+    /// Directory for the socket, lock file and PID file, e.g. `$XDG_RUNTIME_DIR/pinakin`.
     pub runtime_dir: PathBuf,
     pub config_path: PathBuf,
     /// D-Bus address for portal calls on Linux; `None` means the session bus.
@@ -122,10 +122,41 @@ pub enum Started {
     AlreadyRunning,
 }
 
+struct PidFile {
+    path: PathBuf,
+}
+
+impl PidFile {
+    /// Atomically writes the current process's PID to `path`.
+    /// Must only be called while holding the daemon's singleton lock.
+    fn write(path: PathBuf) -> io::Result<Self> {
+        let tmp = path.with_extension("pid.tmp");
+        let write = (|| {
+            let mut file = File::options().create(true).truncate(true).write(true).open(&tmp)?;
+            writeln!(file, "{}", std::process::id())?;
+            drop(file);
+            fs::rename(&tmp, &path)
+        })();
+        if let Err(e) = write {
+            let _ = fs::remove_file(&tmp);
+            return Err(e);
+        }
+        Ok(PidFile { path })
+    }
+}
+
+impl Drop for PidFile {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.path);
+    }
+}
+
 pub struct Daemon {
     listener: Listener,
     socket_path: PathBuf,
     state: Arc<State>,
+    // Dropped before `_lock` so `daemon.pid` is removed while the lock is held.
+    _pid_file: PidFile,
     _lock: File,
 }
 
@@ -160,7 +191,7 @@ pub fn bind(opts: Options) -> Result<Started, StartError> {
     pinakin_core::private::create_dir_secured(dir).map_err(io_err(format!("creating {}", dir.display())))?;
 
     let lock_path = dir.join("daemon.lock");
-    let mut lock = File::options()
+    let lock = File::options()
         .create(true)
         .truncate(false)
         .write(true)
@@ -173,14 +204,22 @@ pub fn bind(opts: Options) -> Result<Started, StartError> {
             return Err(io_err(format!("locking {}", lock_path.display()))(e));
         }
     }
-    lock.set_len(0)
-        .and_then(|()| writeln!(lock, "{}", std::process::id()))
-        .map_err(io_err(format!("writing {}", lock_path.display())))?;
 
     // Holding the lock means any socket file left here is stale.
     let socket_path = crate::socket_path(dir);
     let listener = transport::bind(&socket_path)
         .map_err(|(doing, e)| io_err(format!("{doing} {}", socket_path.display()))(e))?;
+
+    // Store the PID in a separate file because Windows' mandatory lock blocks
+    // reads of `daemon.lock` while the daemon is running.
+    let pid_path = dir.join("daemon.pid");
+    let pid_file = match PidFile::write(pid_path.clone()) {
+        Ok(file) => file,
+        Err(e) => {
+            listener.close();
+            return Err(io_err(format!("writing {}", pid_path.display()))(e));
+        }
+    };
 
     // Frames for selections don't outlive the daemon that took them.
     select::sweep(dir);
@@ -211,6 +250,7 @@ pub fn bind(opts: Options) -> Result<Started, StartError> {
             frozen: Arc::default(),
             next_frozen: AtomicU64::new(0),
         }),
+        _pid_file: pid_file,
         _lock: lock,
     }))
 }
@@ -462,4 +502,38 @@ async fn screenshot(
 /// Connects to the desktop session, or on Linux to the bus at `address`.
 pub(crate) async fn connect_desktop(address: Option<&str>) -> Result<Desktop, ErrorReply> {
     Ok(Desktop::connect(address).await?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pid_file_replaces_stale_content_and_cleans_up_on_drop() {
+        let tmp = tempfile::tempdir().unwrap();
+        let pid_path = tmp.path().join("daemon.pid");
+        let tmp_path = pid_path.with_extension("pid.tmp");
+        fs::write(&pid_path, "999999\n").unwrap();
+
+        let guard = PidFile::write(pid_path.clone()).unwrap();
+        assert_eq!(fs::read_to_string(&pid_path).unwrap(), format!("{}\n", std::process::id()));
+        assert!(!tmp_path.exists(), "temp file should be renamed into place");
+
+        drop(guard);
+        assert!(!pid_path.exists(), "daemon.pid should be removed on drop");
+    }
+
+    #[test]
+    fn pid_file_write_failure_removes_temp_file() {
+        let tmp = tempfile::tempdir().unwrap();
+        let pid_path = tmp.path().join("daemon.pid");
+        let tmp_path = pid_path.with_extension("pid.tmp");
+        // A directory at the target path makes renaming over it fail.
+        fs::create_dir(&pid_path).unwrap();
+
+        let err = PidFile::write(pid_path.clone()).err().expect("rename over a directory should fail");
+        assert!(!err.to_string().is_empty());
+        assert!(!tmp_path.exists(), "temp file should be removed after failure");
+        assert!(pid_path.is_dir(), "target path should remain intact");
+    }
 }

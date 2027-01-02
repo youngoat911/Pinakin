@@ -215,11 +215,10 @@ Windows 11 (Version `10.0.26300`, Build `26300`, 64-bit) with Rust `1.100.1`
 
 4. Runtime files live under `%LOCALAPPDATA%\pinakin\run`, and the audit log
    is appended to `%LOCALAPPDATA%\pinakin\audit.jsonl`. The daemon talks to
-   clients over a local named pipe. While the daemon is running,
-   `daemon.lock` is locked against reading by other processes on Windows
-   ([#214](https://github.com/youngoat911/pinakin/issues/214)), so
-   use `target\debug\pinakin.exe status` to get its pid (after the daemon
-   stops, `daemon.lock` is readable and contains that pid). To stop the
+   clients over a local named pipe. `daemon.lock` is used only for the
+   single-instance lock, and the running daemon's pid is written to the
+   readable `daemon.pid` file (also reported by
+   `target\debug\pinakin.exe status`). To stop the
    daemon, end `pinakin.exe` in Task Manager or run
    `Stop-Process -Id <pid> -Force`.
 

@@ -63,9 +63,9 @@ impl Env {
         self.run(&args).await
     }
 
-    /// Pid recorded by the daemon holding this environment's lock.
+    /// Pid recorded in this environment's daemon PID file.
     fn daemon_pid(&self) -> Option<u32> {
-        let text = std::fs::read_to_string(self.runtime_dir().join("pinakin/daemon.lock")).ok()?;
+        let text = std::fs::read_to_string(self.runtime_dir().join("pinakin/daemon.pid")).ok()?;
         text.trim().parse().ok()
     }
 
