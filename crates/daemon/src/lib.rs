@@ -14,7 +14,7 @@ pub mod select;
 pub mod server;
 mod transport;
 
-/// The daemon's runtime folder, for its lock file, socket and frozen frames.
+/// The daemon's runtime folder, for its lock file, PID file, socket and frozen frames.
 ///
 /// On Linux it is `$XDG_RUNTIME_DIR/pinakin`, and `None` when that is
 /// unset. Windows and macOS have no runtime folder, so there it is

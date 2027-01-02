@@ -155,6 +155,89 @@ async fn the_daemon_answers_over_its_channel() {
     task.await.unwrap();
 }
 
+/// Reads `path` from a separate process, verifying OS-level readability while
+/// the daemon holds its lock.
+fn read_from_other_process(path: &Path) -> String {
+    #[cfg(windows)]
+    let out = std::process::Command::new("cmd").args(["/C", "type"]).arg(path).output().unwrap();
+    #[cfg(not(windows))]
+    let out = std::process::Command::new("cat").arg(path).output().unwrap();
+    assert!(
+        out.status.success(),
+        "failed to read {}: {}",
+        path.display(),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    String::from_utf8(out.stdout).unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn pid_file_is_readable_while_locked_and_handles_stale_and_shutdown() {
+    let tmp = tempfile::tempdir().unwrap();
+    let run_dir = tmp.path().join("run");
+    let pid_path = run_dir.join("daemon.pid");
+    let lock_path = run_dir.join("daemon.lock");
+    std::fs::create_dir_all(&run_dir).unwrap();
+    // Stale PID left behind after a crash.
+    std::fs::write(&pid_path, "999999\n").unwrap();
+
+    // If binding the channel fails, the existing PID file is not overwritten
+    // with this process's PID and the lock is released.
+    let socket = pinakin_daemon::socket_path(&run_dir);
+    #[cfg(windows)]
+    let blocker = tokio::net::windows::named_pipe::ServerOptions::new()
+        .first_pipe_instance(true)
+        .create(&socket)
+        .unwrap();
+    #[cfg(unix)]
+    let blocker = {
+        std::fs::create_dir(&socket).unwrap();
+        socket.clone()
+    };
+    assert!(server::bind(options(tmp.path())).is_err());
+    assert_eq!(std::fs::read_to_string(&pid_path).unwrap(), "999999\n");
+    let lock_check = std::fs::File::options().write(true).open(&lock_path).unwrap();
+    lock_check.try_lock().expect("lock should be released after bind failure");
+    drop(lock_check);
+    #[cfg(windows)]
+    drop(blocker);
+    #[cfg(unix)]
+    std::fs::remove_dir(blocker).unwrap();
+
+    // Starting the daemon replaces the stale PID file with its own PID.
+    let (socket, stop, task) = serve(ready(options(tmp.path())));
+    let expected_pid = std::process::id();
+    let pid_text = read_from_other_process(&pid_path);
+    assert_eq!(pid_text, format!("{expected_pid}\n"));
+    let Reply::Status(status) = ok(&socket, Request::Status).await else { panic!("not a status") };
+    assert_eq!(status.pid, expected_pid);
+    assert!(!pid_path.with_extension("pid.tmp").exists());
+
+    // The lock file itself remains exclusively locked while running.
+    let lock_check = std::fs::File::options().write(true).open(&lock_path).unwrap();
+    assert!(matches!(lock_check.try_lock(), Err(std::fs::TryLockError::WouldBlock)));
+    drop(lock_check);
+
+    // A second daemon is refused and leaves daemon.pid untouched.
+    assert!(matches!(server::bind(options(tmp.path())).unwrap(), Started::AlreadyRunning));
+    assert_eq!(read_from_other_process(&pid_path), format!("{expected_pid}\n"));
+
+    // Clean shutdown removes daemon.pid and releases the lock.
+    stop.send(()).unwrap();
+    task.await.unwrap();
+    assert!(!pid_path.exists(), "daemon.pid should be removed on shutdown");
+    let lock_check = std::fs::File::options().write(true).open(&lock_path).unwrap();
+    lock_check.try_lock().expect("lock should be released on shutdown");
+    drop(lock_check);
+
+    // Restarting creates a readable daemon.pid again and removes it on stop.
+    let (_socket, stop, task) = serve(restarted(tmp.path()).await);
+    assert_eq!(read_from_other_process(&pid_path), format!("{expected_pid}\n"));
+    stop.send(()).unwrap();
+    task.await.unwrap();
+    assert!(!pid_path.exists(), "daemon.pid should be removed after restart shutdown");
+}
+
 /// A status request that runs `F` as it is turned into JSON: the client has
 /// connected by then, and writes right after.
 struct Before<F>(Cell<Option<F>>);
