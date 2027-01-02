@@ -956,6 +956,65 @@ Microsoft's page on `GetDpiForMonitor` says that a per-monitor aware program get
 
 **Checked** on Windows 11 26H2 (build 26300) with one 2560×1600 monitor at 125 percent: `list_displays` through `pinakin mcp` gave `DISPLAY1` at 0,0 with 2048×1280 and scale 1.25. Not checked: two monitors, different scales, plugging one in or out, and Remote Desktop.
 
+### D133. Exercise real capture on a disposable Wayland desktop (#47)
+
+Run `scripts/headless-capture.sh` in a fresh Linux container as a regular user.
+Use a private session bus, a temporary home and one virtual Sway output. Never
+mount a host display socket or session bus. The script grants screenshot access
+to the unnamed host application in that temporary permission store only.
+Sway is a test fixture. This does not test a physical GPU, desktop prompts,
+monitor selection or the supported compositors. Keep the manual release checks.
+
+The following setup was tested on Debian trixie arm64 with newer packages
+from sid. From the checkout, start a disposable build container:
+
+```sh
+docker run --init --rm -it -v "$PWD:/src:ro" rust:trixie bash
+```
+
+Inside the container:
+
+```sh
+export DEBIAN_FRONTEND=noninteractive
+apt-get update
+apt-get install -y --no-install-recommends pkg-config dbus-daemon ffmpeg \
+  sway swaybg grim xdg-desktop-portal xdg-desktop-portal-gtk xdg-desktop-portal-wlr \
+  pipewire wireplumber libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
+  gstreamer1.0-pipewire gstreamer1.0-plugins-{base,good,bad,ugly} gstreamer1.0-libav
+echo 'deb http://deb.debian.org/debian sid main' > /etc/apt/sources.list.d/unstable.list
+apt-get update
+apt-get install -y --no-install-recommends -t sid sway xdg-desktop-portal-wlr \
+  pipewire wireplumber gstreamer1.0-pipewire libgstreamer1.0-0 libgstreamer-plugins-base1.0-0
+cd /src
+CARGO_TARGET_DIR=/tmp/build cargo build --locked -p pinakin-cli
+install /tmp/build/debug/pinakin /usr/local/bin/
+useradd -m tester
+runuser -u tester -- scripts/headless-capture.sh
+```
+
+The GTK backend provides the access interface. With Sway 1.10 and the wlr
+backend 0.7.1, screenshots worked but recording failed during format negotiation.
+Sway 1.12, wlr 0.9.0, PipeWire 1.6.12 and GStreamer 1.28 worked together.
+A moving test pattern keeps the output changing. The check reads the actual
+PNG dimensions and MP4 video duration with ffprobe. It fails on a missing file,
+a size other than 800 by 600, or a duration outside 2.5 to 4 seconds.
+A successful toggle alone can leave a video only one frame long.
+
+On Docker Desktop for Mac (arm64), a damaged first buffer sometimes had
+timestamp zero. The next timestamp was already minutes ahead. GStreamer
+waited for that frame before Pinakin could apply its own timestamps, leaving
+a one frame MP4. Set `stream.is-live = false` in the temporary PipeWire client
+configuration so the source skips that wait. Use `node.always-process = true`
+to keep the test stream processing during startup. With just the timestamp
+change, one run still stopped at 2.13 seconds. Pinakin still records the real
+stream from the virtual output. The normal desktop configuration is untouched.
+
+Check motion too. FFmpeg decodes two frames per second and the check requires
+at least three different frame checksums. A frozen video can otherwise pass
+the duration check. For screenshots alone, run
+`runuser -u tester -- scripts/headless-capture.sh --shot-only`.
+Both modes delete their temporary files when they finish.
+
 ## Open issues
 
 - **O1. Hyprland is unchecked (R11).** `pinakin shot` has been checked on niri only. The user will check Hyprland after setting up dual boot, around 2026-12-18 to 2026-12-19. Each milestone also needs COSMIC.
