@@ -884,6 +884,16 @@ The user asked for a website where people can download Pinakin and share it, wit
 
 **Orientation.** The EXIF note is applied to the thumbnail. Videos are not turned by their rotation tag, as for captures.
 
+### D145. Moving Library files to the Trash
+
+The Library checks the path against the current folder list before calling
+GIO's Trash operation. If the desktop or volume cannot trash the file, the
+app reports the failure and has no permanent-delete fallback. Captures use
+their existing delete command. After a successful move, and only then,
+Pinakin removes its own thumbnail of the file (D140). The file manager's
+thumbnails are left alone. The converted copies of D141 still have to be
+removed here once they land.
+
 ## The daemon's pipe on Windows (2026-12-27)
 
 ### D146. A Windows client checks who serves the pipe (closes O25)

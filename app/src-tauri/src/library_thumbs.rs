@@ -103,6 +103,11 @@ impl LibraryThumbs {
             .map_err(|e| internal(e.to_string()))?
     }
 
+    /// Where the thumbnail of the checked `file` is or would be.
+    pub(crate) fn cached_path(&self, file: &Path) -> Option<PathBuf> {
+        thumbs::cache_path(&self.dir, file).ok()
+    }
+
     /// The checked file and where its thumbnail belongs. The check comes
     /// before the cache, so a folder that was removed stops serving at once.
     fn look_up(&self, path: &Path, config: &Config) -> Result<(PathBuf, PathBuf)> {
