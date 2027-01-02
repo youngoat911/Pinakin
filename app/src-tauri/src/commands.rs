@@ -12,6 +12,7 @@ use image::DynamicImage;
 use pinakin_app::activity::{self, Row};
 use pinakin_app::agents::{self, Agents};
 use pinakin_app::gallery::{self, Item};
+use pinakin_app::library_catalog::{CatalogInfo, FileInfo};
 use pinakin_app::select::{self, Mode};
 use pinakin_app::settings::{self, Settings};
 use pinakin_app::shortcuts::{self, Bind, Compositor};
@@ -161,6 +162,25 @@ pub async fn thumbnail(app: AppHandle, path: PathBuf) -> Result<PathBuf> {
         thumbs::thumbnail(dir, &file)
     })
     .await
+}
+
+/// Build a snapshot, without reading media contents.
+#[tauri::command]
+pub async fn library_scan(app: AppHandle) -> Result<CatalogInfo> {
+    // Claim the generation before offloading the walk so two scans cannot
+    // install their results out of order.
+    let generation = lock(&app.state::<AppState>().library_catalog).start();
+    blocking(move || {
+        let state = app.state::<AppState>();
+        let scan = pinakin_library::scan(&config(&state)?.library.folders);
+        lock(&state.library_catalog).finish(generation, scan)
+    })
+    .await
+}
+
+#[tauri::command]
+pub fn library_page(state: AppS<'_>, generation: u64, offset: usize) -> Result<Vec<FileInfo>> {
+    lock(&state.library_catalog).page(generation, offset)
 }
 
 /// A Library file's thumbnail, made when the page asks for it.
@@ -343,7 +363,11 @@ pub fn settings(state: AppS<'_>) -> Result<Settings> {
 
 #[tauri::command]
 pub fn set_setting(app: AppHandle, key: String, value: Value) -> Result<Settings> {
-    let result = settings::set(&app.state::<AppState>().config_path, &key, &value);
+    let state = app.state::<AppState>();
+    let result = settings::set(&state.config_path, &key, &value);
+    if key == "library_folders" && result.is_ok() {
+        lock(&state.library_catalog).start();
+    }
     live::poke(&app);
     result
 }

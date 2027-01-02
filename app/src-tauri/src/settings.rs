@@ -27,6 +27,7 @@ pub struct Settings {
     /// The same folders, expanded.
     pub screenshot_dir_path: PathBuf,
     pub video_dir_path: PathBuf,
+    pub library_folders: Vec<String>,
     /// `png` or `jpeg`.
     pub screenshot_format: &'static str,
     /// Show each capture in the corner of the screen.
@@ -105,6 +106,14 @@ fn one_of(key: &str, value: &Value, allowed: &[&str]) -> Result<String> {
 
 /// Where `key` lives in the file, and its new TOML value.
 fn item_for(key: &str, value: &Value) -> Result<(&'static str, String, toml_edit::Value)> {
+    if key == "library_folders" {
+        let values = value.as_array().ok_or_else(|| UiError::invalid("Library folders must be a list"))?;
+        let folders = values
+            .iter()
+            .map(|value| string("a Library folder", value))
+            .collect::<Result<toml_edit::Array>>()?;
+        return Ok(("library", "folders".into(), toml_edit::Value::Array(folders)));
+    }
     let v: toml_edit::Value = match key {
         "screenshot_dir" | "video_dir" => string(key, value)?.into(),
         "screenshot_format" => one_of(key, value, &["png", "jpeg"])?.into(),
@@ -176,6 +185,7 @@ fn view(path: &Path, config: &Config, doc: &DocumentMut) -> Settings {
         video_dir: raw("output", "video_dir").unwrap_or_else(|| contract_home(&config.output.video_dir)),
         screenshot_dir_path: config.output.screenshot_dir.clone(),
         video_dir_path: config.output.video_dir.clone(),
+        library_folders: config.library.folders.iter().map(|path| contract_home(path)).collect(),
         screenshot_format: match config.output.screenshot_format {
             ImageFormat::Png => "png",
             ImageFormat::Jpeg => "jpeg",
@@ -202,6 +212,27 @@ mod tests {
 
     fn config_in(dir: &tempfile::TempDir) -> PathBuf {
         dir.path().join("pinakin/config.toml")
+    }
+
+    #[test]
+    fn library_folder_edits_keep_files_and_reject_invalid_folders() {
+        let tmp = tempfile::tempdir().unwrap();
+        let config = config_in(&tmp);
+        let folder = tmp.path().join("photos");
+        fs::create_dir(&folder).unwrap();
+        let photo = folder.join("keep.png");
+        fs::write(&photo, b"keep").unwrap();
+
+        let settings = set(&config, "library_folders", &serde_json::json!([folder])).unwrap();
+        assert_eq!(settings.library_folders, [contract_home(&folder)]);
+        let before = fs::read(&config).unwrap();
+        assert!(set(&config, "library_folders", &serde_json::json!(["relative"])).is_err());
+        assert_eq!(fs::read(&config).unwrap(), before);
+
+        let settings = set(&config, "library_folders", &serde_json::json!([])).unwrap();
+        assert!(settings.library_folders.is_empty());
+        assert!(Config::load(&config).unwrap().library.folders.is_empty());
+        assert_eq!(fs::read(photo).unwrap(), b"keep");
     }
 
     /// M6 exit criterion: every setting persists.

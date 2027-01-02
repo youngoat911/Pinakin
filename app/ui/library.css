@@ -1,0 +1,15 @@
+.library-filters, .library-folder-form { display: flex; gap: 10px; flex-wrap: wrap; }
+.library-folders { padding: 12px; margin-top: 8px; }
+.library-folder-list { list-style: none; padding: 0; }
+.library-folder-list li {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  overflow-wrap: anywhere;
+}
+.library-grid { position: relative; min-width: 0; }
+.library-grid > * { position: absolute; inset-inline: 0; }
+.library-grid .library-heading { font-size: 1rem; margin: 0; }
+.library-grid .library-row { grid-template-columns: repeat(var(--library-columns), minmax(0, 1fr)); }
+.library-grid .tile { cursor: default; }
+.library-grid .thumb { height: var(--library-thumb); aspect-ratio: auto; flex-shrink: 0; }
+.library-grid .info { height: 48px; padding-block: 4px; overflow: hidden; }
+.library-filters > .field, .library-folder-form > .field { flex: 1 1 220px; width: auto; }

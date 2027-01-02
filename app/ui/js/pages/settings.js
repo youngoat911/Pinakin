@@ -4,6 +4,7 @@
 import { call } from '../api.js';
 import { openPlace } from '../actions.js';
 import { icon } from '../icons.js';
+import { libraryFolders } from '../library-folders.js';
 import { set, state, subscribe } from '../store.js';
 import {
   badge, busy, button, chipGroup, codeBlock, field, fill, h, iconBox, keepFocus, pageHead, sectionHead, select,
@@ -97,6 +98,8 @@ export function mount(root, params) {
   // ---------- General ----------
 
   function general(host, stops) {
+    const folders = libraryFolders();
+    stops.push(folders.stop);
     const shotDir = field({ label: 'Screenshot folder', onCommit: (v) => save('screenshot_dir', v) });
     const videoDir = field({ label: 'Recording folder', onCommit: (v) => save('video_dir', v) });
     const formatHost = h('span', { style: 'display: contents' });
@@ -115,6 +118,8 @@ export function mount(root, params) {
         setting('Recording folder', 'Where recordings are saved.',
           videoDir, button({ kind: 'secondary', icon: 'folder', label: 'Open', onClick: () => openPlace('recordings') })),
         setting('Screenshot format', 'For keybinds, the CLI and this window. Agents choose their own.', formatHost)),
+      sectionHead('Library folders'),
+      folders.el,
       sectionHead('After a capture'),
       h('div', { class: 'card' }, previewRow),
       sectionHead('Recording'),

@@ -884,6 +884,15 @@ The user asked for a website where people can download Pinakin and share it, wit
 
 **Orientation.** The EXIF note is applied to the thumbnail. Videos are not turned by their rotation tag, as for captures.
 
+### D144. The Library page
+
+The app keeps one scan snapshot and passes file information to the page in
+batches. The page keeps the metadata for sorting and searching, with only
+nearby rows and the keyboard focus row in the DOM. It asks for thumbnails
+only for visible tiles and keeps at most four requests in flight. Folder
+edits on either page go through the validated settings write, then the
+Library replaces its old scan.
+
 ## The daemon's pipe on Windows (2026-12-27)
 
 ### D146. A Windows client checks who serves the pipe (closes O25)

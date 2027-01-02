@@ -9,6 +9,7 @@ import { isCompact, setCompact } from './layout.js';
 import * as activity from './pages/activity.js';
 import * as gallery from './pages/gallery.js';
 import * as home from './pages/home.js';
+import * as library from './pages/library.js';
 import * as settings from './pages/settings.js';
 import {
   emit, loadCaptures, loadSettings, recall, refreshStatus, remember, setStatus, subscribe,
@@ -16,8 +17,8 @@ import {
 import { closeMenu, h, showError, toast } from './ui.js';
 import { closeViewer, isDrawing, viewCapture } from './viewer.js';
 
-const PAGES = { home, gallery, activity, settings };
-const ORDER = ['home', 'gallery', 'activity', 'settings'];
+const PAGES = { home, gallery, library, activity, settings };
+const ORDER = ['home', 'gallery', 'activity', 'settings', 'library'];
 
 const main = document.getElementById('main');
 
@@ -103,8 +104,8 @@ function shrink() {
 let started = false;
 
 document.addEventListener('keydown', (e) => {
-  // Ctrl+1 to Ctrl+4 switch pages.
-  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && /^[1-4]$/.test(e.key)) {
+  // Ctrl+1 to Ctrl+5 switch pages.
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && /^[1-5]$/.test(e.key)) {
     e.preventDefault();
     if (!isDrawing()) openPage(ORDER[Number(e.key) - 1]);
   }

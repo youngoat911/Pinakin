@@ -131,7 +131,18 @@ A misspelled setting isn't reported, because Pinakin ignores settings it doesn't
 
 ### Library folders
 
-`[library] folders` chooses the folders that the Library may look in. The Library page isn't built yet, so nothing reads these folders so far. The Settings page doesn't show this setting: edit the file.
+Open **Library** in the sidebar (Ctrl+5) to browse photos and videos, newest
+first, grouped by month. Use **By folder** to group them by where they are
+saved. Filter to photos or videos, or search by file name. The arrow keys
+move between tiles, and Home and End jump to the first and last files.
+
+Choose **Manage folders** on the Library page or **Library folders** in
+Settings to add or remove folders. Enter a full path, such as
+`~/Pictures`. Removing a folder from the list leaves the files alone.
+Choose **Rescan** to pick up changes on disk. If a folder is gone or cannot
+be read, the Library shows which one and still lists the other folders.
+
+The same folder list appears in `~/.config/pinakin/config.toml`:
 
 ```toml
 [library]
