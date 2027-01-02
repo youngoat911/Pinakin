@@ -884,6 +884,9 @@ The user asked for a website where people can download Pinakin and share it, wit
 
 **Orientation.** The EXIF note is applied to the thumbnail. Videos are not turned by their rotation tag, as for captures.
 
+### D147. The other GPU's VA-API encoder is used too
+GStreamer names the VA-API encoders of the first render node `vah264enc` and `vah264lpenc`, and puts the node in the names of the rest (`varenderD129h264enc`). On a laptop whose first GPU can't encode H.264, such as an AMD Ryzen 5600H with a Radeon RX 6500M, Pinakin found no hardware encoder and used x264. The installed `varenderD*h264enc` and `h264lpenc` encoders are now tried after `vah264enc` and `vah264lpenc`, and before x264. Like the others, each must encode a test clip first.
+
 ## The daemon's pipe on Windows (2026-12-27)
 
 ### D146. A Windows client checks who serves the pipe (closes O25)

@@ -67,7 +67,8 @@ Hyprland, or `xdg-desktop-portal-cosmic` for COSMIC.
 
 Recordings are H.264. Pinakin uses the first encoder that works, in this
 order: VA-API hardware encoding (`vah264enc`), then `x264enc`, then OpenH264
-(`openh264enc`). The packages install a software encoder where the distro's
+(`openh264enc`). With two GPUs, the VA-API encoder of the other one (such as
+`varenderD129h264enc`) is tried before the software encoders. The packages install a software encoder where the distro's
 default repositories have one:
 
 | Distro | Installed with Pinakin | Optional, from other repositories |

@@ -51,7 +51,8 @@ use crate::geometry::{self, Crop};
 
 /// Encoders in order of preference: VA-API hardware first, then x264, then
 /// Cisco's OpenH264, which some distros ship when they leave out x264
-/// (5.2, D88).
+/// (5.2, D88). The VA-API encoders named here drive the first GPU only; those
+/// of other GPUs come right after them (see `encoder_candidates`).
 pub const ENCODERS: [&str; 4] = ["vah264enc", "vah264lpenc", "x264enc", "openh264enc"];
 
 /// How long the pipeline gets to write the end of the file after EOS.
@@ -156,20 +157,46 @@ pub(crate) fn init() -> Result<()> {
         .map_err(|e| Error::RecordingFailed(format!("GStreamer did not initialize: {e}")))
 }
 
-/// The first encoder in [`ENCODERS`] that is installed and can encode a few
+/// Whether `name` is the H.264 encoder of a GPU other than the first.
+/// GStreamer puts the render node in the name, as in `varenderD129h264enc`.
+fn is_other_gpu_encoder(name: &str) -> bool {
+    name.strip_prefix("varender")
+        .and_then(|rest| rest.strip_suffix("h264enc").or_else(|| rest.strip_suffix("h264lpenc")))
+        .is_some_and(|node| {
+            node.strip_prefix('D').is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+        })
+}
+
+/// The encoders to try, in order, given the installed element names: on a
+/// laptop with two GPUs, the one that can encode is often not the first.
+fn encoder_candidates(installed: impl IntoIterator<Item = String>) -> Vec<String> {
+    let mut other: Vec<String> = installed.into_iter().filter(|n| is_other_gpu_encoder(n)).collect();
+    // Full encoders before low-power ones, as for the first GPU.
+    other.sort_by_key(|n| (n.ends_with("lpenc"), n.clone()));
+    let mut names: Vec<String> = ENCODERS.iter().map(|n| (*n).to_owned()).collect();
+    let software = names.iter().position(|n| !n.starts_with("va")).unwrap_or(names.len());
+    names.splice(software..software, other);
+    names
+}
+
+/// The first encoder that is installed and can encode a few
 /// frames. Cached for the life of the process. Blocking.
 pub fn select_encoder() -> Result<&'static str> {
     init()?;
-    static CHOSEN: OnceLock<Option<&'static str>> = OnceLock::new();
+    static CHOSEN: OnceLock<Option<String>> = OnceLock::new();
     let chosen = CHOSEN.get_or_init(|| {
-        let found = ENCODERS.into_iter().find(|name| probe_encoder(name));
-        match found {
+        let installed = gst::Registry::get()
+            .features(gst::ElementFactory::static_type())
+            .into_iter()
+            .map(|f| f.name().to_string());
+        let found = encoder_candidates(installed).into_iter().find(|name| probe_encoder(name));
+        match &found {
             Some(name) => tracing::info!(encoder = name, "selected H.264 encoder"),
             None => tracing::warn!("no working H.264 encoder found"),
         }
         found
     });
-    chosen.ok_or_else(|| {
+    chosen.as_deref().ok_or_else(|| {
         let os_release = std::fs::read_to_string("/etc/os-release").unwrap_or_default();
         Error::EncoderUnavailable(format!(
             "none of {} works; {}",
@@ -866,6 +893,30 @@ mod tests {
 
     fn rect(x: i32, y: i32, width: u32, height: u32) -> Rect {
         Rect { x, y, width, height }
+    }
+
+    #[test]
+    fn other_gpus_encoders_are_tried_before_software() {
+        let installed = [
+            "varenderD130h264lpenc",
+            "varenderD129h264enc",
+            "varenderD129h265enc",
+            "varenderD129h264dec",
+            "vah264enc",
+            "x264enc",
+        ];
+        assert_eq!(
+            encoder_candidates(installed.map(String::from)),
+            [
+                "vah264enc",
+                "vah264lpenc",
+                "varenderD129h264enc",
+                "varenderD130h264lpenc",
+                "x264enc",
+                "openh264enc"
+            ]
+        );
+        assert_eq!(encoder_candidates([]), ENCODERS);
     }
 
     #[test]
