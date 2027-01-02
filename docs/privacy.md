@@ -64,15 +64,20 @@ The Library is for the photos and videos already on your computer. It has no
 page yet: so far Pinakin has the check that decides which files the Library
 may use, the scanner that lists them, and can make their thumbnails.
 
-- **What it may read:** `.png`, `.jpg`, `.jpeg` and `.mp4` files in the
-  folders of `[library] folders` and their subfolders. The type is taken from
-  the file's name. Listing them reads names, sizes and modification times,
-  and opens no file. Hidden folders, `node_modules`, `target` and symbolic
-  links are left out of the list.
+- **What it may read:** `.png`, `.jpg`, `.jpeg`, `.heic`, `.heif`, `.tif`, `.tiff`,
+  `.jxl`, `.avif` and `.mp4` files in the folders of `[library] folders` and their
+  subfolders. The type is taken from the file's name. Listing them reads names,
+  sizes and modification times, and opens no file. Hidden folders,
+  `node_modules`, `target` and symbolic links are left out of the list.
+- **Converted copies.** A picture the page can't show by itself, such as a HEIC
+  photo, is kept as PNG or JPEG in `~/.cache/pinakin/converted`, at most 512 MiB,
+  readable only by you. Removing a folder stops Pinakin handing these out, but
+  leaves them until newer ones push them out. You can delete the folder.
 - **Thumbnails** are made only when the page asks, for files that pass this
   check. They are kept in `~/.cache/pinakin/thumbs/library`, at most 256 MiB.
   Pinakin also reads the thumbnails your file manager keeps in
-  `~/.cache/thumbnails`, and never writes there.
+  `~/.cache/thumbnails`, and never writes there. A HEIC, TIFF, JPEG XL or AVIF
+  picture is decoded for its thumbnail without keeping a converted copy.
 - **Removing a folder** from the list doesn't delete the thumbnails already
   made of it. They stay in the cache until newer ones push them out. Pinakin no
   longer hands them out, since the folder list is checked first. To remove them

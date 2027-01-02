@@ -144,3 +144,20 @@ folders = ["~/Pictures", "~/Videos", "~/Downloads"]
 - `folders = []` turns the Library off.
 
 A config file written before this setting existed still works, and gets the default folders.
+
+#### Image formats
+
+The page shows a picture itself where its web view (WebKitGTK) can. Where it can't, Pinakin decodes it with the system's image library, gdk-pixbuf, into a copy the page can show.
+
+| Format | How it opens |
+|---|---|
+| PNG, JPEG | By the web view |
+| AVIF (`.avif`) | By the web view first. If that fails, decoded with the [system decoder](install.md#heic-and-jpeg-xl) |
+| TIFF (`.tif`, `.tiff`) | Decoded. Needs nothing extra |
+| JPEG XL (`.jxl`) | By the web view on most distros. Otherwise decoded, if there is a decoder. Ubuntu 24.04 has none |
+| HEIC (`.heic`, `.heif`) | Decoded, if there is a decoder: see [install.md](install.md#heic-and-jpeg-xl) |
+
+- A HEIC, TIFF, AVIF or JPEG XL file must hold what its name says. A renamed or damaged file is an error.
+- A missing decoder is named in the error. After installing one, open the picture again.
+- Pictures over 100 million pixels, or files over 256 MiB, aren't decoded.
+- Only the first page of a TIFF is shown. Camera RAW files aren't supported.

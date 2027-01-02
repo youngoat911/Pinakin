@@ -860,7 +860,7 @@ The user asked for a website where people can download Pinakin and share it, wit
 **Your list is taken as written.** A folder that doesn't exist yet is kept, as for the output folders, and `folders = []` stays empty and turns the Library off. It is never refilled with the defaults.
 
 ### D138. What a Library file is, and what `extract_frames` reads
-**A Library file** (`library::library_file`, #148) is a `.png`, `.jpg`, `.jpeg` or `.mp4` file, in any case, that lies inside a chosen folder or its subfolders once links are resolved. These are the formats Pinakin itself writes and reads; others can be added when the Library can show them. The type comes from the name, so the check never opens the file. It is separate from the gallery's check (D67).
+**A Library file** (`library::library_file`, #148) is a picture in one of the [supported formats](usage.md#image-formats) or an MP4 video that lies inside a chosen folder or its subfolders once links are resolved. The extension check ignores case and never opens the file. It is separate from the gallery's check (D67).
 
 **`extract_frames`** took any file anywhere under the video folder, so an agent could read a video that wasn't a capture, such as one of the user's own in a folder that is also in the Library. It now takes only what `list_captures` lists as a recording: a `pinakin-*.mp4` directly in the video folder, after links are resolved. A recording the user renames is refused.
 
@@ -883,6 +883,17 @@ The user asked for a website where people can download Pinakin and share it, wit
 **Cache.** A folder of its own, `thumbs/library`, at most 256 MiB, the oldest removed first down to nine tenths. The name covers the path, size and modification time, and the permission check (D138) runs before the cache is looked at.
 
 **Orientation.** The EXIF note is applied to the thumbnail. Videos are not turned by their rotation tag, as for captures.
+
+### D141. Library pictures are tried in the web view first, then decoded in a helper process
+
+- **Native first.** The page loads the file as it is, and asks for a converted copy only when that fails. No table of distros or WebKit versions is kept: the running web view answers.
+- **gdk-pixbuf, not glycin directly.** GTK already brings it, and on newer distros it goes through glycin by itself. glycin isn't offered everywhere, and its 1.x and 2.x APIs differ.
+- **A separate process**, `pinakin-app --decode-image`, reads the already-opened file from standard input. It has 4 GiB of address space (at 1 GiB, a 12-megapixel JPEG XL fails in glycin's loaders), 20 seconds, a pixel limit and a bounded output, and its process group is killed with it. One runs at a time. This keeps crashes, hangs and memory spikes out of the app. It is **not a sandbox**.
+- **A missing decoder** is told from a damaged file by decoding a small good sample of the same format: error texts differ between distros and don't say.
+- **A `library:` URI scheme** serves the files and checks the folder list on every request. Tauri's asset scope would keep a file allowed after its folder was removed.
+- **The cache** holds at most 512 MiB, least recently used out first. Its names are hashes of path, size and modification time.
+- **Colour.** The converted JPEG or PNG keeps the ICC profile supplied by the decoder. Without it, a Display P3 photo can look dull.
+- **Thumbnails** (D140) of these formats are made from the same helper's output, within the same limits. The converted copy made on the way isn't kept, so scrolling doesn't fill its cache.
 
 ## The daemon's pipe on Windows (2026-12-27)
 

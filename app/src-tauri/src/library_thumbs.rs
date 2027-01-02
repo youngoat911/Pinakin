@@ -6,7 +6,7 @@
 //! limit.
 
 use std::fs::{self, File};
-use std::io::BufReader;
+use std::io::{BufRead, BufReader, Cursor, Seek};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -19,6 +19,7 @@ use tokio::sync::{Mutex as AsyncMutex, Semaphore};
 
 use crate::error::{Result, UiError};
 use crate::library::library_file;
+use crate::library_images::{Kind, LibraryImages};
 use crate::thumbs::{self, EDGE};
 
 /// How many Library thumbnails are made at once. Each may hold a whole
@@ -59,6 +60,8 @@ pub struct LibraryThumbs {
     /// The freedesktop.org thumbnail folder. Only ever read.
     shared: Option<PathBuf>,
     limits: Limits,
+    /// Decodes the formats this process can't, such as HEIC and TIFF.
+    images: Option<Arc<LibraryImages>>,
     jobs: Semaphore,
     /// Held while a large photo is decoded.
     large: AsyncMutex<()>,
@@ -73,10 +76,18 @@ impl LibraryThumbs {
             dir,
             shared,
             limits,
+            images: None,
             jobs: Semaphore::new(JOBS),
             large: AsyncMutex::new(()),
             used: Mutex::new(None),
         }
+    }
+
+    /// Makes thumbnails of HEIC, TIFF, JPEG XL and AVIF pictures too, with
+    /// the decoder in `images` (D141).
+    pub fn with_images(mut self, images: Arc<LibraryImages>) -> Self {
+        self.images = Some(images);
+        self
     }
 
     /// The cache under `$XDG_CACHE_HOME`, beside the captures' thumbnails.
@@ -90,15 +101,17 @@ impl LibraryThumbs {
     pub async fn request(self: Arc<Self>, path: PathBuf, config: Config) -> Result<PathBuf> {
         let internal = |e: String| UiError::new("internal", e);
         let this = self.clone();
-        let (file, cached) = tokio::task::spawn_blocking(move || this.look_up(&path, &config))
-            .await
-            .map_err(|e| internal(e.to_string()))??;
+        let (file, cached, config) = tokio::task::spawn_blocking(move || {
+            this.look_up(&path, &config).map(|(file, cached)| (file, cached, config))
+        })
+        .await
+        .map_err(|e| internal(e.to_string()))??;
         if cached.is_file() {
             return Ok(cached);
         }
         let _turn = self.jobs.acquire().await.map_err(|e| internal(e.to_string()))?;
         let this = self.clone();
-        tokio::task::spawn_blocking(move || this.make(&file, cached))
+        tokio::task::spawn_blocking(move || this.make(&file, &config, cached))
             .await
             .map_err(|e| internal(e.to_string()))?
     }
@@ -111,7 +124,7 @@ impl LibraryThumbs {
         Ok((file, cached))
     }
 
-    fn make(&self, file: &Path, cached: PathBuf) -> Result<PathBuf> {
+    fn make(&self, file: &Path, config: &Config, cached: PathBuf) -> Result<PathBuf> {
         // Another request may have made it while this one waited.
         if cached.is_file() {
             return Ok(cached);
@@ -119,17 +132,28 @@ impl LibraryThumbs {
         let small = match self.shared_thumbnail(file) {
             Some(picture) => shrink(picture),
             None if is_video(file) => frame(file)?,
-            None => self.photo(file)?,
+            None => match &self.images {
+                Some(images) if Kind::decoded_by_name(file).is_some() => {
+                    // It comes back upright, as PNG or JPEG.
+                    let picture = images.for_thumbnail(file, config)?;
+                    self.photo(file, Cursor::new(picture.bytes))?
+                }
+                _ => {
+                    let open = File::open(file).map_err(|e| failed(file, &e))?;
+                    self.photo(file, BufReader::new(open))?
+                }
+            },
         };
         thumbs::save(&cached, &small)?;
         self.keep_within_limit(&cached);
         Ok(cached)
     }
 
-    fn photo(&self, file: &Path) -> Result<DynamicImage> {
+    /// Shrinks the picture in `source`, which is `file` or a conversion of it.
+    fn photo(&self, file: &Path, source: impl BufRead + Seek) -> Result<DynamicImage> {
         let fail = |e: &dyn std::fmt::Display| failed(file, e);
-        let mut decoder = ImageReader::open(file)
-            .and_then(ImageReader::with_guessed_format)
+        let mut decoder = ImageReader::new(source)
+            .with_guessed_format()
             .map_err(|e| fail(&e))?
             .into_decoder()
             .map_err(|e| fail(&e))?;

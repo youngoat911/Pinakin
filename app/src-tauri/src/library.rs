@@ -87,6 +87,7 @@ mod tests {
             f.photos.join("IMG_0001.JPG"),
             f.photos.join("2026/december/snow.jpeg"),
             f.videos.join("party.mp4"),
+            f.photos.join("holiday.AVIF"),
         ] {
             let path = file(path);
             assert_eq!(library_file(&path, &f.config).unwrap(), path);

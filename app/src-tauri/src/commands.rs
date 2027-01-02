@@ -2,6 +2,8 @@
 //! user client `app`; the UI reads the output folders, the audit log and
 //! the config file itself, so browsing doesn't fill the audit log.
 
+use std::ffi::OsString;
+use std::os::unix::ffi::OsStringExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -9,6 +11,7 @@ use std::time::Duration;
 use base64::prelude::{BASE64_STANDARD, Engine};
 use chrono::DateTime;
 use image::DynamicImage;
+use percent_encoding::percent_decode_str;
 use pinakin_app::activity::{self, Row};
 use pinakin_app::agents::{self, Agents};
 use pinakin_app::gallery::{self, Item};
@@ -145,6 +148,49 @@ pub async fn captures(app: AppHandle) -> Result<Vec<Item>> {
         gallery::items(&config(&state)?, &audit_entries(&state)?, &recording)
     })
     .await
+}
+
+/// Converts a Library picture the page couldn't show by itself, so that the
+/// next request for it is answered from the cache. Says why it can't.
+#[tauri::command]
+pub async fn library_image_prepare(app: AppHandle, path: PathBuf) -> Result<()> {
+    blocking(move || {
+        let state = app.state::<AppState>();
+        state.library_images.converted(&path, &config(&state)?).map(drop)
+    })
+    .await
+}
+
+/// Answers `library://localhost/<path>` with the file, and with `?decoded`
+/// with its conversion. Every request checks the Library folders again.
+pub fn library_response(
+    app: &AppHandle,
+    main: bool,
+    uri: &tauri::http::Uri,
+) -> tauri::http::Response<Vec<u8>> {
+    let state = app.state::<AppState>();
+    let picture = || {
+        let path = uri.path().strip_prefix('/').unwrap_or_default();
+        let path = PathBuf::from(OsString::from_vec(percent_decode_str(path).collect()));
+        let config = config(&state).ok()?;
+        match uri.query() {
+            _ if !main => None,
+            None => state.library_images.original(&path, &config).ok(),
+            Some("decoded") => state.library_images.converted(&path, &config).ok(),
+            Some(_) => None,
+        }
+    };
+    let (status, kind, body) = match picture() {
+        Some(p) => (200, p.kind.mime(), p.bytes),
+        None => (404, "text/plain", Vec::new()),
+    };
+    let mut response = tauri::http::Response::new(body);
+    *response.status_mut() = tauri::http::StatusCode::from_u16(status).unwrap_or_default();
+    let headers = response.headers_mut();
+    headers.insert("content-type", tauri::http::HeaderValue::from_static(kind));
+    // A removed folder must stop working at once.
+    headers.insert("cache-control", tauri::http::HeaderValue::from_static("no-store"));
+    response
 }
 
 /// A capture's thumbnail file, to show through the asset protocol.

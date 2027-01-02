@@ -22,10 +22,16 @@ pub enum MediaKind {
 
 /// The file extensions of the Library, in any case. This is the only list: the
 /// scanner and the app's permission check both go through [`kind_of`].
-const EXTENSIONS: [(&str, MediaKind); 4] = [
+const EXTENSIONS: [(&str, MediaKind); 10] = [
     ("png", MediaKind::Photo),
     ("jpg", MediaKind::Photo),
     ("jpeg", MediaKind::Photo),
+    ("heic", MediaKind::Photo),
+    ("heif", MediaKind::Photo),
+    ("tif", MediaKind::Photo),
+    ("tiff", MediaKind::Photo),
+    ("jxl", MediaKind::Photo),
+    ("avif", MediaKind::Photo),
     ("mp4", MediaKind::Video),
 ];
 

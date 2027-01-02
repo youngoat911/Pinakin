@@ -29,7 +29,7 @@ pub fn default_dir() -> Option<PathBuf> {
 }
 
 /// 64-bit FNV-1a: stable across builds, unlike `DefaultHasher`.
-fn fnv(parts: &[&[u8]]) -> u64 {
+pub(crate) fn fnv(parts: &[&[u8]]) -> u64 {
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
     for part in parts {
         for byte in *part {
