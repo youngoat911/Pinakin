@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use chrono::Local;
 use image::codecs::jpeg::JpegEncoder;
-use image::{DynamicImage, ImageDecoder};
+use image::{DynamicImage, GenericImage, ImageDecoder, Rgba};
 use serde::{Deserialize, Serialize};
 
 use crate::config::ImageFormat;
@@ -102,12 +102,26 @@ pub fn save_area(source: &Path, dir: &Path, format: ImageFormat, px: PixelRect) 
     })
 }
 
-/// The image at `source` with `ink` over it, cut to `crop`. `ink` is a PNG of
-/// the same size, transparent where nothing was drawn, so the pixels nobody
-/// drew on stay exactly as captured.
-pub fn draw_on(source: &Path, ink: Option<&[u8]>, crop: Option<PixelRect>) -> Result<DynamicImage> {
-    let img = open_image(source)?;
+/// The image at `source` with the areas in `hide` painted black, `ink` over
+/// that, cut to `crop`. `ink` is a PNG of the same size, transparent where
+/// nothing was drawn, so the pixels nobody drew on or hid stay exactly as
+/// captured. The hidden pixels are replaced before anything is encoded.
+pub fn draw_on(
+    source: &Path,
+    ink: Option<&[u8]>,
+    hide: &[PixelRect],
+    crop: Option<PixelRect>,
+) -> Result<DynamicImage> {
+    let mut img = open_image(source)?;
     let (w, h) = (img.width(), img.height());
+    for area in hide {
+        check_inside(area, w, h)?;
+        for y in area.y..area.y + area.height {
+            for x in area.x..area.x + area.width {
+                img.put_pixel(x, y, Rgba([0, 0, 0, u8::MAX]));
+            }
+        }
+    }
     if let Some(px) = &crop {
         check_inside(px, w, h)?;
     }
@@ -286,6 +300,7 @@ fn is_png(path: &Path) -> Result<bool> {
 mod tests {
     use super::*;
     use crate::geometry::Rect;
+    use image::RgbaImage;
     use image::{GenericImageView, Rgb, RgbImage};
 
     /// A `w`x`h` PNG whose pixel at (x, y) encodes x and y, so crops are checkable.
@@ -352,7 +367,7 @@ mod tests {
         write_png(&source, 40, 20);
         let before = fs::read(&source).unwrap();
 
-        let img = draw_on(&source, Some(&ink(40, 20, 12, 7)), None).unwrap();
+        let img = draw_on(&source, Some(&ink(40, 20, 12, 7)), &[], None).unwrap();
         assert_eq!(img.dimensions(), (40, 20));
         assert!(!img.color().has_alpha(), "an opaque screenshot stays opaque");
         let rgb = img.to_rgb8();
@@ -361,7 +376,7 @@ mod tests {
 
         // The crop is in the image's own pixels, and takes the ink with it.
         let crop = PixelRect { x: 10, y: 5, width: 8, height: 6 };
-        let cut = draw_on(&source, Some(&ink(40, 20, 12, 7)), Some(crop)).unwrap();
+        let cut = draw_on(&source, Some(&ink(40, 20, 12, 7)), &[], Some(crop)).unwrap();
         assert_eq!(cut.dimensions(), (8, 6));
         assert_eq!(cut.to_rgb8().get_pixel(2, 2), &Rgb([255, 0, 0]));
 
@@ -377,10 +392,10 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let source = tmp.path().join("shot.png");
         write_png(&source, 40, 20);
-        assert_eq!(draw_on(&source, Some(&ink(20, 20, 1, 1)), None).unwrap_err().code(), "image_error");
-        assert_eq!(draw_on(&source, Some(b"no png"), None).unwrap_err().code(), "image_error");
+        assert_eq!(draw_on(&source, Some(&ink(20, 20, 1, 1)), &[], None).unwrap_err().code(), "image_error");
+        assert_eq!(draw_on(&source, Some(b"no png"), &[], None).unwrap_err().code(), "image_error");
         let outside = PixelRect { x: 39, y: 0, width: 2, height: 2 };
-        assert_eq!(draw_on(&source, None, Some(outside)).unwrap_err().code(), "invalid_region");
+        assert_eq!(draw_on(&source, None, &[], Some(outside)).unwrap_err().code(), "invalid_region");
     }
 
     #[test]
@@ -549,7 +564,7 @@ mod tests {
         write_jpeg_with_exif_orientation(&source, &upright.rotate270(), 6);
 
         let crop = PixelRect { x: 10, y: 5, width: 8, height: 6 };
-        let cut = draw_on(&source, Some(&ink(40, 20, 12, 7)), Some(crop)).unwrap();
+        let cut = draw_on(&source, Some(&ink(40, 20, 12, 7)), &[], Some(crop)).unwrap();
         assert_eq!(cut.dimensions(), (8, 6));
         assert_eq!(cut.to_rgb8().get_pixel(2, 2), &Rgb([255, 0, 0]));
 
@@ -561,5 +576,83 @@ mod tests {
         assert_eq!(reopened.dimensions(), (8, 6));
         let px = reopened.to_rgb8().get_pixel(2, 2).0;
         assert!(px[0] > 200 && px[1] < 50 && px[2] < 50, "saved pixel={px:?}");
+    }
+
+    /// An opaque checkerboard of single pixels, as fine as text can get, with
+    /// the two colours of `area` swapped for `secret`.
+    fn board(secret: [u8; 3], area: PixelRect) -> RgbaImage {
+        RgbaImage::from_fn(64, 48, |x, y| {
+            let dark = (x + y) % 2 == 0;
+            let inside =
+                (area.x..area.x + area.width).contains(&x) && (area.y..area.y + area.height).contains(&y);
+            match (inside, dark) {
+                (_, true) => Rgba([0, 0, 0, 255]),
+                (false, false) => Rgba([255, 255, 255, 255]),
+                (true, false) => Rgba([secret[0], secret[1], secret[2], 255]),
+            }
+        })
+    }
+
+    const SECRET_AREA: PixelRect = PixelRect { x: 9, y: 11, width: 21, height: 13 };
+
+    #[test]
+    fn hidden_pixels_are_replaced_exactly_to_the_edges() {
+        let tmp = tempfile::tempdir().unwrap();
+        let source = tmp.path().join("a.png");
+        let original = board([200, 30, 90], SECRET_AREA);
+        original.save(&source).unwrap();
+
+        let out = draw_on(&source, None, &[SECRET_AREA], None).unwrap().to_rgba8();
+        for (x, y, pixel) in out.enumerate_pixels() {
+            let hidden = (9..30).contains(&x) && (11..24).contains(&y);
+            let want = if hidden { Rgba([0, 0, 0, 255]) } else { *original.get_pixel(x, y) };
+            assert_eq!(*pixel, want, "at {x},{y}");
+        }
+    }
+
+    #[test]
+    fn what_was_hidden_has_no_effect_on_the_saved_file() {
+        let tmp = tempfile::tempdir().unwrap();
+        for (format, name) in [(ImageFormat::Png, "a.png"), (ImageFormat::Jpeg, "a.jpg")] {
+            let saved: Vec<Vec<u8>> = [[255, 255, 255], [12, 200, 40]]
+                .into_iter()
+                .map(|secret| {
+                    let source = tmp.path().join(name);
+                    DynamicImage::ImageRgba8(board(secret, SECRET_AREA)).to_rgb8().save(&source).unwrap();
+                    // A JPEG source spreads a change to its neighbours, so
+                    // hide a block around the secret as well.
+                    let area = PixelRect { x: 0, y: 0, width: 48, height: 32 };
+                    let img = draw_on(&source, None, &[area], None).unwrap();
+                    let out = save_image(&img, &tmp.path().join("out"), format).unwrap();
+                    fs::read(&out.path).unwrap()
+                })
+                .collect();
+            if format == ImageFormat::Png {
+                assert_eq!(saved[0], saved[1], "{name}");
+            }
+            let pixels = image::load_from_memory(&saved[0]).unwrap().to_rgb8();
+            assert!(pixels.get_pixel(20, 16).0.iter().all(|c| *c < 8), "{name}");
+        }
+    }
+
+    #[test]
+    fn hiding_goes_under_the_drawing_and_before_the_crop() {
+        let tmp = tempfile::tempdir().unwrap();
+        let source = tmp.path().join("a.png");
+        // Half see-through, which hiding must not leave behind.
+        RgbaImage::from_pixel(40, 20, Rgba([10, 200, 10, 90])).save(&source).unwrap();
+        let area = PixelRect { x: 10, y: 5, width: 8, height: 6 };
+        let crop = PixelRect { x: 8, y: 4, width: 16, height: 10 };
+
+        let out = draw_on(&source, Some(&ink(40, 20, 12, 7)), &[area], Some(crop)).unwrap().to_rgba8();
+        assert_eq!(out.dimensions(), (16, 10));
+        assert_eq!(*out.get_pixel(2, 1), Rgba([0, 0, 0, 255]));
+        assert_eq!(*out.get_pixel(4, 3), Rgba([255, 0, 0, 255]), "drawn on top");
+        assert_eq!(*out.get_pixel(0, 0), Rgba([10, 200, 10, 90]));
+
+        let outside = PixelRect { x: 30, y: 0, width: 11, height: 1 };
+        for bad in [outside, PixelRect { width: 0, ..area }] {
+            assert_eq!(draw_on(&source, None, &[bad], None).unwrap_err().code(), "invalid_region");
+        }
     }
 }

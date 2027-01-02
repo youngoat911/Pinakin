@@ -834,6 +834,14 @@ Pinakin opens as a bar of 500×172 with New, the mode, area or full screen, and 
 ### D123. How a version number is chosen
 PATCH for fixes only, MINOR for features and for anything users have to change after upgrading, and MAJOR, from 1.0.0 on, for changes that break config files, commands or MCP tools. Before 1.0.0 such a change raises MINOR. There are no beta versions: an rpm version can't contain `-`, `check-version.sh` doesn't read such names, and a dry run already gives testers every package. Each release's notes have the same parts: What's new, Fixes, Upgrading and For developers. The rules are in [releasing.md](releasing.md#choosing-the-version).
 
+### D142. Text, arrows, rectangles and hiding
+**One picture for preview and file.** The new marks are painted on the drawing's canvas (D121), which has the image's own size, so window size can't move them. WebKit shapes the text with the system's fonts, so Hindi and other scripts look as typed, with no font or shaping library of our own.
+
+**Hiding is solid black, not blur,** since blur and small blocks can be undone. The page sends the areas as rectangles in image pixels, rounded outwards, and Rust replaces those pixels of the original before it adds the drawing or encodes anything. So it doesn't rest on the canvas being opaque, and no format can carry the old pixels along.
+
+**Save and Copy** send the same data through `draw_on`.
+
+**Text stays editable** as long as the drawing is open; a saved picture has pixels only.
 ## The website (2026-12-30)
 
 ### D124. A website with the downloads and three pages of docs, in Next.js

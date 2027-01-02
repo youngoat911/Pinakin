@@ -538,7 +538,10 @@ input[type="number"].field::-webkit-outer-spin-button { -webkit-appearance: none
 .paper { position: relative; flex: none; touch-action: none; }
 .sheet { position: absolute; inset: 0; overflow: hidden; }
 .viewer .sheet img, .sheet canvas { position: absolute; max-width: none; max-height: none; border-radius: 0; object-fit: fill; }
-.stage[data-tool="pen"] .paper, .stage[data-tool="marker"] .paper { cursor: crosshair; }
+.stage[data-tool="pen"] .paper, .stage[data-tool="marker"] .paper, .stage[data-tool="arrow"] .paper,
+.stage[data-tool="rect"] .paper, .stage[data-tool="hide"] .paper { cursor: crosshair; }
+.stage[data-tool="text"] .paper { cursor: text; }
+.paper .type { position: absolute; margin: 0; padding: 0; border: 0; outline: 1px dashed var(--accent); background: transparent; resize: none; overflow: hidden; white-space: pre; }
 .stage[data-tool="eraser"] .paper { cursor: cell; }
 .crop-frame { position: absolute; outline: 1px solid #fff; cursor: move; }
 .shade { position: absolute; box-shadow: 0 0 0 100vmax rgb(0 0 0 / 0.5); }

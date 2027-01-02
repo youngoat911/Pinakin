@@ -60,7 +60,22 @@ Pinakin opens as a small window, like the Snipping Tool: **New** captures, and b
 
 **After a capture**, a small picture of it shows in the corner for a few seconds, also after `pinakin shot` and `pinakin toggle` while the app runs. Click it to open the capture, or copy or delete it there. It stays while the pointer is on it. Turn it off in Settings › General, or with `preview = false`; a short message then says what was saved. The corner needs niri with Pinakin's window rule ([compositors.md](compositors.md)); elsewhere you get a notification with the picture. Agents' captures show no preview.
 
-**Drawing on a screenshot.** Open one and press the pen button, or D. There is a pen (P), a highlighter (H), an eraser that removes whole strokes (E) and a crop (C), with undo and redo (Ctrl+Z, Ctrl+Shift+Z). Save (Ctrl+S) makes a new screenshot and leaves the original as it was. Copy (Ctrl+C) copies the picture as it looks, without saving it.
+**Drawing on a screenshot.** Open one and press the pen button, or D. Save (Ctrl+S) makes a new screenshot and leaves the original as it was. Copy (Ctrl+C) copies the picture as it looks, without saving it.
+
+| Tool | Key | What it does |
+| --- | --- | --- |
+| Pen | P | Draws a line. |
+| Highlighter | H | Draws a see-through line. |
+| Text | T | Click to type, drag text to move it, click it to change it. Enter starts a new line; Esc or Ctrl+Enter finishes. A colour or size button changes the text you placed or clicked last. |
+| Arrow | A | Drag from the tail to the tip. |
+| Rectangle | R | Drag from one corner to the other. |
+| Hide | B | Drag over an area to paint it solid black. |
+| Eraser | E | Removes whole marks. |
+| Crop | C | Keeps part of the picture. |
+
+Undo and redo are Ctrl+Z and Ctrl+Shift+Z (or Ctrl+Y). Text can be moved and changed until you save.
+
+**Hidden areas** are replaced in the saved and copied picture, not covered by a layer: what was there is not in the new file. The original screenshot still has it, so delete that too if it must be gone.
 
 The full window has four pages:
 - **Home:** one card for screenshots and recordings: pick an area to drag out, one display or all of them. Switch private mode here too.

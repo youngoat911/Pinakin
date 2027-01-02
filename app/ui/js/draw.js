@@ -1,60 +1,46 @@
-// Drawing on a screenshot in the viewer (D121): a pen, a highlighter, an
-// eraser and a crop. What is drawn stays a list of strokes until it is
-// saved or copied; then Rust puts a transparent picture of them over the
-// original file. The page never reads the screenshot's own pixels.
+// Drawing on a screenshot in the viewer (D121, D142): a pen, a highlighter,
+// text, arrows, rectangles, hiding an area, an eraser and a crop. What is
+// drawn stays a list until it is saved or copied; then Rust blanks the hidden
+// areas and puts a transparent picture of the rest over the original file.
+// The page never reads the screenshot's own pixels.
 
 import { call } from './api.js';
+import { LINE_HEIGHT, between, font, measure, paint, touches } from './shapes.js';
 import { button, confirmDialog, busy, fill, h, showError, toast } from './ui.js';
 import { recall, remember } from './store.js';
 
 const TOOLS = [
   { id: 'pen', label: 'Pen', key: 'p' },
   { id: 'marker', label: 'Highlighter', key: 'h' },
-  { id: 'eraser', label: 'Eraser: removes whole strokes', key: 'e' },
+  { id: 'text', label: 'Text: click to type, drag to move', key: 't' },
+  { id: 'arrow', label: 'Arrow', key: 'a' },
+  { id: 'rect', label: 'Rectangle', key: 'r' },
+  { id: 'hide', label: 'Hide an area', key: 'b' },
+  { id: 'eraser', label: 'Eraser: removes whole marks', key: 'e' },
   { id: 'crop', label: 'Crop', key: 'c' },
 ];
+const INKS = [['Red', '#e5262f'], ['Orange', '#f58a07'], ['Green', '#1f9d55'], ['Blue', '#2563eb'], ['Black', '#16181d'], ['White', '#ffffff']];
 const COLORS = {
-  pen: [['Red', '#e5262f'], ['Orange', '#f58a07'], ['Green', '#1f9d55'], ['Blue', '#2563eb'], ['Black', '#16181d'], ['White', '#ffffff']],
+  pen: INKS,
+  text: INKS,
+  arrow: INKS,
+  rect: INKS,
   marker: [['Yellow', '#ffe600'], ['Green', '#5cf03c'], ['Cyan', '#2ee6f6'], ['Pink', '#ff5cc8'], ['Orange', '#ff9d2e']],
 };
-const WIDTHS = { pen: [3, 6, 12], marker: [14, 24, 40] };
+// For text these are font sizes.
+const WIDTHS = { pen: [3, 6, 12], marker: [14, 24, 40], text: [20, 32, 52], arrow: [4, 7, 12], rect: [3, 6, 12] };
 const SIZE_NAMES = ['Thin', 'Medium', 'Thick'];
-const MARKER_ALPHA = 0.4;
+const TEXT_SIZE_NAMES = ['Small', 'Medium', 'Large'];
+// Solid, so that nothing of what it covers is left.
+const HIDE_COLOR = '#000000';
+const DRAGGED = 4; // screen pixels, before a press on text is a move
+const HINTS = {
+  crop: 'Drag the edges or corners.',
+  eraser: 'Click or drag over a mark to remove it.',
+  hide: 'Drag over what nobody should see. It is painted out for good.',
+};
 const MIN_CROP = 8; // image pixels
 const EDGES = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
-
-/** Draws one stroke, smoothed through the middle of each step. */
-function paintStroke(ctx, s) {
-  ctx.save();
-  ctx.globalAlpha = s.tool === 'marker' ? MARKER_ALPHA : 1;
-  ctx.strokeStyle = s.color;
-  ctx.lineWidth = s.width;
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  const [first, ...rest] = s.points;
-  ctx.beginPath();
-  ctx.moveTo(first.x, first.y);
-  if (!rest.length) ctx.lineTo(first.x + 0.01, first.y);
-  rest.forEach((p, i) => {
-    const next = rest[i + 1];
-    if (next) ctx.quadraticCurveTo(p.x, p.y, (p.x + next.x) / 2, (p.y + next.y) / 2);
-    else ctx.lineTo(p.x, p.y);
-  });
-  ctx.stroke();
-  ctx.restore();
-}
-
-/** The distance from `p` to the line from `a` to `b`. */
-function distance(p, a, b) {
-  const [dx, dy] = [b.x - a.x, b.y - a.y];
-  const length = dx * dx + dy * dy;
-  const t = length ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / length)) : 0;
-  return Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy);
-}
-
-function touches(s, p, slack) {
-  return s.points.some((q, i) => distance(p, s.points[Math.max(0, i - 1)], q) <= s.width / 2 + slack);
-}
 
 /**
  * Opens the tools over `img`, the screenshot at `path`, which `stage`
@@ -68,13 +54,15 @@ export function openDrawing({ stage, toolsHost, img, path, onSaved, onEnd }) {
   const thickness = Math.max(1, Math.max(width, height) / 1920);
 
   let tool = 'pen';
-  const pick = { pen: 0, marker: 0, ...recall('drawColors', {}) };
-  const size = { pen: 1, marker: 1, ...recall('drawSizes', {}) };
+  const pick = { pen: 0, marker: 0, text: 0, arrow: 0, rect: 0, ...recall('drawColors', {}) };
+  const size = { pen: 1, marker: 1, text: 1, arrow: 1, rect: 1, ...recall('drawSizes', {}) };
   // Every state so far; undo and redo move `at`.
   let history = [{ strokes: [], crop: null }];
   let at = 0;
   let savedAt = history[0]; // the state that needs no warning when leaving
-  let live = null; // the stroke, erasing or crop being dragged
+  let live = null; // the stroke, shape, erasing or crop being dragged
+  let editing = null; // the text being typed: { at, mark, el }
+  let selected = null; // the text that a colour or size button changes
   let scale = 1;
   let ended = false;
 
@@ -109,6 +97,7 @@ export function openDrawing({ stage, toolsHost, img, path, onSaved, onEnd }) {
         left: `${-v.x * scale}px`, top: `${-v.y * scale}px`,
       });
     }
+    placeEditor();
     frame.hidden = shade.hidden = tool !== 'crop';
     const c = (live?.kind === 'crop' ? live.rect : now().crop) ?? whole;
     for (const el of [frame, shade]) {
@@ -121,7 +110,8 @@ export function openDrawing({ stage, toolsHost, img, path, onSaved, onEnd }) {
 
   function paintInk(ctx = ink.getContext('2d'), strokes = now().strokes) {
     ctx.clearRect(0, 0, width, height);
-    for (const s of strokes) paintStroke(ctx, s);
+    // The text being typed shows in its own box.
+    for (const [i, s] of strokes.entries()) if (i !== editing?.at || strokes !== now().strokes) paint(ctx, s);
   }
 
   const resize = new ResizeObserver(layout);
@@ -137,6 +127,7 @@ export function openDrawing({ stage, toolsHost, img, path, onSaved, onEnd }) {
   function travel(by) {
     if (live || !history[at + by]) return;
     at += by;
+    selected = null;
     refresh();
   }
   function refresh() {
@@ -158,6 +149,7 @@ export function openDrawing({ stage, toolsHost, img, path, onSaved, onEnd }) {
 
   function erase(p) {
     const left = live.strokes.filter((s) => !touches(s, p, 6 / scale));
+    selected = null;
     if (left.length === live.strokes.length) return;
     live.strokes = left;
     paintInk(undefined, left);
@@ -182,9 +174,97 @@ export function openDrawing({ stage, toolsHost, img, path, onSaved, onEnd }) {
     return c.width === width && c.height === height ? null : c;
   }
 
+  // ---------- Text ----------
+
+  /** The last text under `p`, or `null`. */
+  function textAt(p) {
+    const found = now().strokes.findLastIndex((s) => s.tool === 'text' && touches(s, p, 4 / scale));
+    return found < 0 ? null : found;
+  }
+
+  function newMark(p) {
+    return { tool: 'text', text: '', color: INKS[pick.text][1], size: WIDTHS.text[size.text] * thickness, x: p.x, y: p.y, width: 0, height: 0 };
+  }
+
+  function placeEditor() {
+    if (!editing) return;
+    const { el, mark } = editing;
+    const v = view();
+    const box = measure(ink.getContext('2d'), { ...mark, text: el.value });
+    Object.assign(el.style, {
+      left: `${(mark.x - v.x) * scale}px`, top: `${(mark.y - v.y) * scale}px`,
+      width: `${(box.width + mark.size) * scale}px`, height: `${box.height * scale}px`,
+      font: font(mark.size * scale), lineHeight: String(LINE_HEIGHT), color: mark.color,
+    });
+  }
+
+  /** Types into the text at `index`, or into a new one at `p`. */
+  function edit(index, p) {
+    const mark = index === null ? newMark(p) : now().strokes[index];
+    const el = h('textarea', { class: 'type', 'aria-label': 'Text on the picture', spellcheck: 'false', wrap: 'off' });
+    el.value = mark.text;
+    editing = { at: index, mark, el };
+    paper.append(el);
+    paintInk();
+    placeEditor();
+    el.addEventListener('input', () => {
+      placeEditor();
+      save.disabled = false;
+    });
+    el.addEventListener('blur', finishText);
+    el.addEventListener('keydown', (e) => {
+      // Typing never reaches the shortcuts.
+      e.stopPropagation();
+      if (e.isComposing) return;
+      const ctrl = e.ctrlKey || e.metaKey;
+      const saving = ctrl && e.key.toLowerCase() === 's';
+      if (e.key !== 'Escape' && !saving && !(ctrl && e.key === 'Enter')) return;
+      e.preventDefault();
+      finishText();
+      toolButtons[TOOLS.findIndex((t) => t.id === tool)].focus();
+      if (saving) runSave();
+    });
+    el.focus();
+  }
+
+  /** Puts what was typed into the drawing. Emptied text is removed. */
+  function finishText() {
+    if (!editing) return;
+    const { at: index, mark, el } = editing;
+    editing = null; // removing the box blurs it, which comes back here
+    const typed = el.value.trimEnd();
+    el.remove();
+    if (typed === mark.text) return refresh();
+    const strokes = [...now().strokes];
+    const done = { ...mark, text: typed, ...measure(ink.getContext('2d'), { ...mark, text: typed }) };
+    if (index === null) strokes.push(done);
+    else if (typed) strokes[index] = done;
+    else strokes.splice(index, 1);
+    selected = typed ? index ?? strokes.length - 1 : null;
+    commit({ strokes });
+  }
+
+  /** Gives the selected text the chosen colour and size. */
+  function restyle() {
+    const old = tool === 'text' && selected !== null && now().strokes[selected];
+    if (!old) return;
+    const mark = { ...old, color: INKS[pick.text][1], size: WIDTHS.text[size.text] * thickness };
+    const strokes = [...now().strokes];
+    strokes[selected] = { ...mark, ...measure(ink.getContext('2d'), mark) };
+    commit({ strokes });
+  }
+
   stage.addEventListener('pointerdown', onDown);
   function onDown(e) {
     if (e.button !== 0 || live) return;
+    // A press anywhere else finishes the text being typed.
+    if (editing) {
+      if (e.target !== editing.el) {
+        e.preventDefault();
+        finishText();
+      }
+      return;
+    }
     const p = point(e);
     if (tool === 'crop') {
       const edge = e.target.dataset?.edge ?? null;
@@ -196,12 +276,16 @@ export function openDrawing({ stage, toolsHost, img, path, onSaved, onEnd }) {
     } else if (tool === 'eraser') {
       live = { kind: 'erase', strokes: now().strokes };
       erase(p);
+    } else if (tool === 'text') {
+      const index = textAt(p);
+      live = { kind: 'text', index, start: p, to: p, moved: false };
+    } else if (tool === 'rect' || tool === 'hide') {
+      live = { kind: 'box', start: p, stroke: box(p, p) };
     } else {
-      live = {
-        kind: 'stroke',
-        stroke: { tool, color: COLORS[tool][pick[tool]][1], width: WIDTHS[tool][size[tool]] * thickness, points: [p] },
-      };
-      paintStroke(wet.getContext('2d'), live.stroke);
+      const stroke = { tool, color: COLORS[tool][pick[tool]][1], width: WIDTHS[tool][size[tool]] * thickness, points: [p] };
+      live = { kind: 'stroke', stroke };
+      // An arrow has no second endpoint until the pointer moves.
+      if (tool !== 'arrow') paintWet();
     }
     e.preventDefault();
     try {
@@ -209,6 +293,27 @@ export function openDrawing({ stage, toolsHost, img, path, onSaved, onEnd }) {
     } catch {
       // Not a live pointer (a synthetic event).
     }
+  }
+
+  function box(a, b) {
+    const area = between(a, b, width, height);
+    return tool === 'hide'
+      ? { tool, color: HIDE_COLOR, ...area }
+      : { tool, color: INKS[pick.rect][1], line: WIDTHS.rect[size.rect] * thickness, ...area };
+  }
+
+  function paintWet() {
+    const ctx = wet.getContext('2d');
+    ctx.clearRect(0, 0, width, height);
+    paint(ctx, live.stroke);
+  }
+
+  /** The strokes with the dragged text where it is now. */
+  function movedText({ index, start, to }) {
+    const strokes = [...now().strokes];
+    const s = strokes[index];
+    strokes[index] = { ...s, x: s.x + to.x - start.x, y: s.y + to.y - start.y };
+    return strokes;
   }
 
   stage.addEventListener('pointermove', onMove);
@@ -220,11 +325,18 @@ export function openDrawing({ stage, toolsHost, img, path, onSaved, onEnd }) {
       layout();
     } else if (live.kind === 'erase') {
       erase(p);
+    } else if (live.kind === 'text') {
+      live.to = p;
+      live.moved ||= Math.hypot(p.x - live.start.x, p.y - live.start.y) * scale > DRAGGED;
+      if (live.moved && live.index !== null) paintInk(undefined, movedText(live));
+    } else if (live.kind === 'box') {
+      live.stroke = box(live.start, p);
+      paintWet();
     } else {
-      live.stroke.points.push(p);
-      const ctx = wet.getContext('2d');
-      ctx.clearRect(0, 0, width, height);
-      paintStroke(ctx, live.stroke);
+      // An arrow has two ends only.
+      if (tool === 'arrow') live.stroke.points[1] = p;
+      else live.stroke.points.push(p);
+      paintWet();
     }
   }
 
@@ -234,9 +346,20 @@ export function openDrawing({ stage, toolsHost, img, path, onSaved, onEnd }) {
     if (!live) return;
     const done = live;
     live = null;
-    if (done.kind === 'stroke') {
+    if (done.kind === 'stroke' || done.kind === 'box') {
       wet.getContext('2d').clearRect(0, 0, width, height);
-      commit({ strokes: [...now().strokes, done.stroke] });
+      const s = done.stroke;
+      // A click makes no arrow or box.
+      if (done.kind === 'box' ? !s.width || !s.height : s.tool === 'arrow' && !s.points[1]) return;
+      commit({ strokes: [...now().strokes, s] });
+    } else if (done.kind === 'text') {
+      if (done.moved && done.index !== null) {
+        selected = done.index;
+        commit({ strokes: movedText(done) });
+      } else {
+        selected = done.index;
+        edit(done.index, done.start);
+      }
     } else if (done.kind === 'erase') {
       if (done.strokes !== now().strokes) commit({ strokes: done.strokes });
     } else {
@@ -264,6 +387,8 @@ export function openDrawing({ stage, toolsHost, img, path, onSaved, onEnd }) {
 
   function choose(id) {
     if (live) return;
+    finishText();
+    selected = null;
     tool = id;
     stage.dataset.tool = id;
     const chosen = toolButtons[TOOLS.findIndex((t) => t.id === id)];
@@ -276,11 +401,11 @@ export function openDrawing({ stage, toolsHost, img, path, onSaved, onEnd }) {
 
   function renderOptions() {
     if (!COLORS[tool]) {
-      fill(options, h('span', { class: 'caption', text: tool === 'crop' ? 'Drag the edges or corners.' : 'Click or drag over a stroke to remove it.' }));
+      fill(options, h('span', { class: 'caption', text: HINTS[tool] }));
       return;
     }
-    const setColor = (i) => { pick[tool] = i; remember('drawColors', pick); renderOptions(); };
-    const setSize = (i) => { size[tool] = i; remember('drawSizes', size); renderOptions(); };
+    const setColor = (i) => { pick[tool] = i; remember('drawColors', pick); renderOptions(); restyle(); };
+    const setSize = (i) => { size[tool] = i; remember('drawSizes', size); renderOptions(); restyle(); };
     if (!COLORS[tool][pick[tool]]) pick[tool] = 0;
     if (!WIDTHS[tool][size[tool]]) size[tool] = 1;
     const index = options.contains(document.activeElement) ? [...options.querySelectorAll('button')].indexOf(document.activeElement) : -1;
@@ -290,7 +415,7 @@ export function openDrawing({ stage, toolsHost, img, path, onSaved, onEnd }) {
         style: `--ink: ${color}`, onClick: () => setColor(i),
       })),
       h('span', { class: 'divider', 'aria-hidden': 'true' }),
-      SIZE_NAMES.map((name, i) => h('button', {
+      (tool === 'text' ? TEXT_SIZE_NAMES : SIZE_NAMES).map((name, i) => h('button', {
         class: 'nib', type: 'button', title: name, 'aria-label': name, 'aria-pressed': String(i === size[tool]),
         style: `--nib: ${[4, 8, 13][i]}px`, onClick: () => setSize(i),
       })));
@@ -299,12 +424,16 @@ export function openDrawing({ stage, toolsHost, img, path, onSaved, onEnd }) {
 
   // ---------- Saving ----------
 
-  /** The drawing for Rust: the strokes alone, and the crop. */
+  /** The drawing for Rust: what was drawn, the areas to hide and the crop.
+   * Save and Copy both send this. */
   function result() {
-    return { path, ink: now().strokes.length ? ink.toDataURL('image/png') : null, crop: now().crop };
+    const { strokes, crop } = now();
+    const hide = strokes.filter((s) => s.tool === 'hide').map((s) => ({ x: s.x, y: s.y, width: s.width, height: s.height }));
+    return { path, ink: strokes.length ? ink.toDataURL('image/png') : null, hide, crop };
   }
 
   function runSave() {
+    finishText();
     if (save.disabled || live) return;
     busy(save, async () => {
       const state = now();
@@ -320,6 +449,7 @@ export function openDrawing({ stage, toolsHost, img, path, onSaved, onEnd }) {
   }
 
   function runCopy() {
+    finishText();
     if (copy.disabled || live) return;
     busy(copy, async () => {
       try {
@@ -335,6 +465,7 @@ export function openDrawing({ stage, toolsHost, img, path, onSaved, onEnd }) {
 
   /** Closes the tools, asking first if that loses something. */
   async function leave() {
+    finishText();
     if (dirty()) {
       const ok = await confirmDialog({
         title: 'Discard your drawing?', body: 'What you drew or cropped hasn’t been saved.',
@@ -349,6 +480,9 @@ export function openDrawing({ stage, toolsHost, img, path, onSaved, onEnd }) {
   function end() {
     if (ended) return;
     ended = true;
+    const typing = editing?.el;
+    editing = null;
+    typing?.remove();
     resize.disconnect();
     for (const [type, f] of [['pointerdown', onDown], ['pointermove', onMove], ['pointerup', onUp], ['pointercancel', onUp]]) stage.removeEventListener(type, f);
     delete stage.dataset.tool;
